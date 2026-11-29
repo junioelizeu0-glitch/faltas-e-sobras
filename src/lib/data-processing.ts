@@ -217,7 +217,7 @@ export function isSemRetorno(item: any): boolean {
   return dtFin !== null;
 }
 
-export function useDashboardData(filters?: FilterState, tabela: "faltas" | "recall" = "faltas") {
+export function useDashboardData(filters?: FilterState, tabela: "faltas" | "recall" | "gato" = "faltas") {
   const [rawData, setRawData] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefetching, setIsRefetching] = useState(false);
@@ -424,7 +424,7 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
       if (filters.ref && filters.ref.trim() !== "") {
         const term = filters.ref.toLowerCase().trim();
         const itemRef = String(item["referencia"] || item["Referencia"] || "").toLowerCase();
-        const subRefs = item["chamados_referencias"] || item["chamados_recall_referencias"] || item["referencias"];
+        const subRefs = item["chamados_referencias"] || item["chamados_recall_referencias"] || item["chamados_gato_referencias"] || item["referencias"];
         let hasSubRefMatch = false;
         if (Array.isArray(subRefs)) {
           hasSubRefMatch = subRefs.some((r: any) => {

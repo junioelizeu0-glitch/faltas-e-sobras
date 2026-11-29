@@ -7,7 +7,8 @@ import Pagination from "./Pagination";
 
 const PAGE_SIZE = 30;
 
-type T = { id: string; nome: string; dias_uteis: number; aplica_faltas: boolean; aplica_sobras: boolean; aplica_recall?: boolean; ativo: boolean; ordem: number };
+type T = { id: string; nome: string; dias_uteis: number; aplica_faltas: boolean; aplica_sobras: boolean; aplica_recall?: boolean;
+  aplica_gato?: boolean; ativo: boolean; ordem: number };
 
 export default function CadastroTarefas() {
   const list = useServerFn(listAllTarefas);
@@ -100,6 +101,7 @@ export default function CadastroTarefas() {
         id: editing.id, nome: editing.nome.trim(), dias_uteis: Number(editing.dias_uteis) || 1,
         aplica_faltas: !!editing.aplica_faltas, aplica_sobras: !!editing.aplica_sobras,
         aplica_recall: !!editing.aplica_recall,
+        aplica_gato: !!editing.aplica_gato,
         ativo: editing.ativo !== false, ordem: Number(editing.ordem) || 0,
       }});
       const msg = editing.id ? "Tarefa atualizada com sucesso no banco de dados!" : "Tarefa criada com sucesso no banco de dados!";
@@ -180,6 +182,7 @@ export default function CadastroTarefas() {
                   <th className="px-4 py-3">Faltas</th>
                   <th className="px-4 py-3">Sobras</th>
                   <th className="px-4 py-3">Recall</th>
+                  <th className="px-4 py-3">Gato</th>
                   <th className="px-4 py-3">Ativo</th>
                   <th className="px-4 py-3 text-right">Ações</th>
                 </tr>
@@ -203,6 +206,7 @@ export default function CadastroTarefas() {
                       <td className="px-4 py-3">{r.aplica_faltas ? <span className="text-emerald-600 font-bold">✓</span> : <span className="text-slate-300">—</span>}</td>
                       <td className="px-4 py-3">{r.aplica_sobras ? <span className="text-emerald-600 font-bold">✓</span> : <span className="text-slate-300">—</span>}</td>
                       <td className="px-4 py-3">{r.aplica_recall ? <span className="text-emerald-600 font-bold">✓</span> : <span className="text-slate-300">—</span>}</td>
+                      <td className="px-4 py-3">{r.aplica_gato ? <span className="text-emerald-600 font-bold">✓</span> : <span className="text-slate-300">—</span>}</td>
                       <td className="px-4 py-3">{r.ativo ? <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60">Sim</span> : <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">Não</span>}</td>
                       <td className="px-4 py-3 text-right space-x-1">
                         <button onClick={() => setEditing(r)} title="Editar" className="inline-flex items-center p-1.5 text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer">

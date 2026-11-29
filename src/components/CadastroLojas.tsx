@@ -25,7 +25,7 @@ export default function CadastroLojas({ buscaInicial }: { buscaInicial?: string 
   const [activeViewTab, setActiveViewTab] = useState<"dados" | "chamados">("dados");
   const [chamadosLoja, setChamadosLoja] = useState<ChamadoVinculadoLoja[]>([]);
   const [loadingChamados, setLoadingChamados] = useState(false);
-  const [filtroModuloChamados, setFiltroModuloChamados] = useState<"todos" | "faltas" | "recall">("todos");
+  const [filtroModuloChamados, setFiltroModuloChamados] = useState<"todos" | "faltas" | "recall" | "gato">("todos");
   const [exportando, setExportando] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -367,7 +367,7 @@ export default function CadastroLojas({ buscaInicial }: { buscaInicial?: string 
 
               {activeViewTab === "chamados" && (
                 <div className="flex items-center gap-1.5 pb-2">
-                  {(["todos", "faltas", "recall"] as const).map((m) => (
+                  {([ "todos", "faltas", "recall", "gato" ] as const).map((m) => (
                     <button
                       key={m}
                       type="button"
@@ -378,7 +378,7 @@ export default function CadastroLojas({ buscaInicial }: { buscaInicial?: string 
                           : "bg-white text-slate-500 border-slate-200 hover:bg-slate-50"
                       }`}
                     >
-                      {m === "todos" ? "Todos" : m === "faltas" ? "Faltas e Sobras" : "Recall"}
+                      {m === "todos" ? "Todos" : m === "faltas" ? "Faltas e Sobras" : m === "recall" ? "Recall" : "Gato"}
                     </button>
                   ))}
                 </div>
@@ -480,9 +480,9 @@ export default function CadastroLojas({ buscaInicial }: { buscaInicial?: string 
                                   <tr key={`${c.modulo}-${c.id}`} className="hover:bg-slate-50/70 transition-colors">
                                     <td className="px-3.5 py-2.5">
                                       <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                                        c.modulo === "recall" ? "bg-teal-50 text-teal-800 border border-teal-200/60" : "bg-emerald-50 text-emerald-800 border border-emerald-200/60"
+                                        c.modulo === "recall" ? "bg-teal-50 text-teal-800 border border-teal-200/60" : c.modulo === "gato" ? "bg-amber-50 text-amber-800 border border-amber-200/60" : "bg-emerald-50 text-emerald-800 border border-emerald-200/60"
                                       }`}>
-                                        {c.modulo === "recall" ? "Recall" : "Faltas"}
+                                        {c.modulo === "recall" ? "Recall" : c.modulo === "gato" ? "Gato" : "Faltas"}
                                       </span>
                                     </td>
                                     <td className="px-3.5 py-2.5 font-bold text-slate-900 font-mono">{c.chamado || "—"}</td>

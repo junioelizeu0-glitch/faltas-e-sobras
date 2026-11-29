@@ -68,6 +68,7 @@ export type TarefaCatalogo = {
   aplica_faltas: boolean;
   aplica_sobras: boolean;
   aplica_recall?: boolean;
+  aplica_gato?: boolean;
   ativo: boolean;
   ordem: number;
 };
@@ -109,6 +110,7 @@ function normalizeTarefaRow(r: any): TarefaCatalogo {
     aplica_faltas: r.aplica_faltas !== false,
     aplica_sobras: !!r.aplica_sobras,
     aplica_recall: recallVal,
+    aplica_gato: !!r.aplica_gato,
     ativo: r.ativo !== false,
     ordem: Number(r.ordem) || 0,
   };
@@ -245,7 +247,7 @@ async function ensureDefaultSituacoes(supabase: any) {
 }
 
 export const listTarefas = createServerFn({ method: "GET" })
-  .validator((data: { tipo?: "FALTAS" | "SOBRAS" | "RECALL" | "TODAS" } | undefined) => data ?? {})
+  .validator((data: { tipo?: "FALTAS" | "SOBRAS" | "RECALL" | "GATO" | "TODAS" } | undefined) => data ?? {})
   .handler(async ({ data }) => {
     const { requireUnlockedSession } = await import("@/lib/gate.server");
     await requireUnlockedSession();
@@ -261,6 +263,7 @@ export const listTarefas = createServerFn({ method: "GET" })
       if (tipo === "FALTAS") return r.aplica_faltas;
       if (tipo === "SOBRAS") return r.aplica_sobras;
       if (tipo === "RECALL") return r.aplica_recall;
+      if (tipo === "GATO") return r.aplica_gato;
       return true;
     });
     return deduplicateTarefasList(filtered);
@@ -284,6 +287,7 @@ export const upsertTarefa = createServerFn({ method: "POST" })
     aplica_faltas: boolean;
     aplica_sobras: boolean;
     aplica_recall?: boolean;
+    aplica_gato?: boolean;
     ativo?: boolean;
     ordem?: number;
   }) => data)
@@ -300,6 +304,7 @@ export const upsertTarefa = createServerFn({ method: "POST" })
       aplica_faltas: !!data.aplica_faltas,
       aplica_sobras: !!data.aplica_sobras,
       aplica_recall: isRecall,
+      aplica_gato: !!data.aplica_gato,
       ativo: data.ativo !== false,
       ordem: Number(data.ordem) || 0,
     };
@@ -353,7 +358,7 @@ export const deleteMultipleTarefas = createServerFn({ method: "POST" })
 
 // ===== Etapas catálogo =====
 export const listEtapasCatalogo = createServerFn({ method: "GET" })
-  .validator((data: { tipo?: "FALTAS" | "SOBRAS" | "RECALL" | "TODAS" } | undefined) => data ?? {})
+  .validator((data: { tipo?: "FALTAS" | "SOBRAS" | "RECALL" | "GATO" | "TODAS" } | undefined) => data ?? {})
   .handler(async ({ data }) => {
     const { requireUnlockedSession } = await import("@/lib/gate.server");
     await requireUnlockedSession();
@@ -371,6 +376,7 @@ export const listEtapasCatalogo = createServerFn({ method: "GET" })
       if (tipo === "FALTAS") return r.aplica_faltas;
       if (tipo === "SOBRAS") return r.aplica_sobras;
       if (tipo === "RECALL") return r.aplica_recall;
+      if (tipo === "GATO") return r.aplica_gato;
       return true;
     });
     return filtered;
@@ -397,6 +403,7 @@ export const upsertEtapaCatalogo = createServerFn({ method: "POST" })
     aplica_faltas: boolean;
     aplica_sobras: boolean;
     aplica_recall?: boolean;
+    aplica_gato?: boolean;
     ativo?: boolean;
     ordem?: number;
   }) => data)
@@ -413,6 +420,7 @@ export const upsertEtapaCatalogo = createServerFn({ method: "POST" })
       aplica_faltas: !!data.aplica_faltas,
       aplica_sobras: !!data.aplica_sobras,
       aplica_recall: isRecall,
+      aplica_gato: !!data.aplica_gato,
       ativo: data.ativo !== false,
       ordem: Number(data.ordem) || 0,
     };
@@ -481,16 +489,16 @@ export const createChamadoCompleto = createServerFn({ method: "POST" })
     chamado: any; // mesmo formato do createChamado atual (NovoChamadoPayload sem aba)
     referencias: ReferenciaInput[];
     etapas: EtapaInput[];
-    tabela?: "faltas" | "recall";
+    tabela?: "faltas" | "recall" | "gato";
   }) => data)
   .handler(async ({ data }) => {
     const { requireUnlockedSession } = await import("@/lib/gate.server");
     await requireUnlockedSession();
     const supabase = await getSupabase();
 
-    const tblMain = data.tabela === "recall" ? "chamados_recall" : "chamados_faltas";
-    const tblRefs = data.tabela === "recall" ? "chamados_recall_referencias" : "chamados_referencias";
-    const tblEtapas = data.tabela === "recall" ? "chamados_recall_etapas" : "chamados_etapas";
+    const tblMain = data.tabela === "recall" ? "chamados_recall" : (data.tabela === "gato" ? "chamados_gato" : "chamados_faltas");
+    const tblRefs = data.tabela === "recall" ? "chamados_recall_referencias" : (data.tabela === "gato" ? "chamados_gato_referencias" : "chamados_referencias");
+    const tblEtapas = data.tabela === "recall" ? "chamados_recall_etapas" : (data.tabela === "gato" ? "chamados_gato_etapas" : "chamados_etapas");
 
     const c = data.chamado;
     const nullIfEmpty = (v: any) => {
@@ -567,8 +575,10 @@ export const createChamadoCompleto = createServerFn({ method: "POST" })
       throw new Error(msg);
     }
     const chamado_id = inserted.id;
-    await upsertConferenteCD(supabase, chamadoRow.conferente, chamadoRow.cd);
-    await upsertTransportadora(supabase, chamadoRow.transportadora);
+    if (data.tabela !== "recall" && data.tabela !== "gato") {
+      await upsertConferenteCD(supabase, chamadoRow.conferente, chamadoRow.cd);
+      await upsertTransportadora(supabase, chamadoRow.transportadora);
+    }
 
     // Referências
     const refs = (data.referencias || [])
@@ -659,16 +669,16 @@ export const createChamadoCompleto = createServerFn({ method: "POST" })
 
 // ===== Ler chamado completo =====
 export const getChamadoCompleto = createServerFn({ method: "GET" })
-  .validator((data: { id: string; tabela?: "faltas" | "recall" }) => data)
+  .validator((data: { id: string; tabela?: "faltas" | "recall" | "gato" }) => data)
   .handler(async ({ data }) => {
     if (!data?.id) return { chamado: null, referencias: [], etapas: [] };
     const { requireUnlockedSession } = await import("@/lib/gate.server");
     await requireUnlockedSession();
     const supabase = await getSupabase();
 
-    const tblMain = data.tabela === "recall" ? "chamados_recall" : "chamados_faltas";
-    const tblRefs = data.tabela === "recall" ? "chamados_recall_referencias" : "chamados_referencias";
-    const tblEtapas = data.tabela === "recall" ? "chamados_recall_etapas" : "chamados_etapas";
+    const tblMain = data.tabela === "recall" ? "chamados_recall" : (data.tabela === "gato" ? "chamados_gato" : "chamados_faltas");
+    const tblRefs = data.tabela === "recall" ? "chamados_recall_referencias" : (data.tabela === "gato" ? "chamados_gato_referencias" : "chamados_referencias");
+    const tblEtapas = data.tabela === "recall" ? "chamados_recall_etapas" : (data.tabela === "gato" ? "chamados_gato_etapas" : "chamados_etapas");
 
     let chamado: any = null;
     let refs: any[] = [];
@@ -734,16 +744,16 @@ export const updateChamadoCompleto = createServerFn({ method: "POST" })
     chamado: any;
     referencias: any[];
     etapas: EtapaInput[];
-    tabela?: "faltas" | "recall";
+    tabela?: "faltas" | "recall" | "gato";
   }) => data)
   .handler(async ({ data }) => {
     const { requireUnlockedSession } = await import("@/lib/gate.server");
     await requireUnlockedSession();
     const supabase = await getSupabase();
 
-    const tblMain = data.tabela === "recall" ? "chamados_recall" : "chamados_faltas";
-    const tblRefs = data.tabela === "recall" ? "chamados_recall_referencias" : "chamados_referencias";
-    const tblEtapas = data.tabela === "recall" ? "chamados_recall_etapas" : "chamados_etapas";
+    const tblMain = data.tabela === "recall" ? "chamados_recall" : (data.tabela === "gato" ? "chamados_gato" : "chamados_faltas");
+    const tblRefs = data.tabela === "recall" ? "chamados_recall_referencias" : (data.tabela === "gato" ? "chamados_gato_referencias" : "chamados_referencias");
+    const tblEtapas = data.tabela === "recall" ? "chamados_recall_etapas" : (data.tabela === "gato" ? "chamados_gato_etapas" : "chamados_etapas");
 
     const c = data.chamado;
     const nullIfEmpty = (v: any) => {
@@ -808,8 +818,10 @@ export const updateChamadoCompleto = createServerFn({ method: "POST" })
       eu = res.error;
     }
     if (eu) throw new Error(eu.message);
-    await upsertConferenteCD(supabase, row.conferente, row.cd);
-    await upsertTransportadora(supabase, row.transportadora);
+    if (data.tabela !== "recall" && data.tabela !== "gato") {
+      await upsertConferenteCD(supabase, row.conferente, row.cd);
+      await upsertTransportadora(supabase, row.transportadora);
+    }
 
     // refs: delete + reinsert
     await supabase.from(tblRefs).delete().eq("chamado_id", data.id);
@@ -878,15 +890,15 @@ export const updateChamadoCompleto = createServerFn({ method: "POST" })
 
 // ===== Excluir chamado(s) =====
 export const deleteChamado = createServerFn({ method: "POST" })
-  .validator((data: { ids: string[]; tabela?: "faltas" | "recall" }) => data)
+  .validator((data: { ids: string[]; tabela?: "faltas" | "recall" | "gato" }) => data)
   .handler(async ({ data }) => {
     const { requireUnlockedSession } = await import("@/lib/gate.server");
     await requireUnlockedSession();
     const supabase = await getSupabase();
 
-    const tblMain = data.tabela === "recall" ? "chamados_recall" : "chamados_faltas";
-    const tblRefs = data.tabela === "recall" ? "chamados_recall_referencias" : "chamados_referencias";
-    const tblEtapas = data.tabela === "recall" ? "chamados_recall_etapas" : "chamados_etapas";
+    const tblMain = data.tabela === "recall" ? "chamados_recall" : (data.tabela === "gato" ? "chamados_gato" : "chamados_faltas");
+    const tblRefs = data.tabela === "recall" ? "chamados_recall_referencias" : (data.tabela === "gato" ? "chamados_gato_referencias" : "chamados_referencias");
+    const tblEtapas = data.tabela === "recall" ? "chamados_recall_etapas" : (data.tabela === "gato" ? "chamados_gato_etapas" : "chamados_etapas");
 
     const ids = (data.ids || []).filter(Boolean);
     if (!ids.length) return { ok: true, count: 0 };
@@ -914,7 +926,7 @@ export const deleteChamado = createServerFn({ method: "POST" })
 
 // ===== Alterar tarefas em lote =====
 export const updateMultipleChamadosTarefas = createServerFn({ method: "POST" })
-  .validator((data: { ids: string[]; novaTarefa: string; tabela?: "faltas" | "recall" }) => data)
+  .validator((data: { ids: string[]; novaTarefa: string; tabela?: "faltas" | "recall" | "gato" }) => data)
   .handler(async ({ data }) => {
     const { requireUnlockedSession } = await import("@/lib/gate.server");
     await requireUnlockedSession();
@@ -925,8 +937,8 @@ export const updateMultipleChamadosTarefas = createServerFn({ method: "POST" })
     const novaTarefa = String(data.novaTarefa || "").trim();
     if (!novaTarefa) throw new Error("A nova tarefa não pode ser vazia.");
 
-    const tblMain = data.tabela === "recall" ? "chamados_recall" : "chamados_faltas";
-    const tblEtapas = data.tabela === "recall" ? "chamados_recall_etapas" : "chamados_etapas";
+    const tblMain = data.tabela === "recall" ? "chamados_recall" : (data.tabela === "gato" ? "chamados_gato" : "chamados_faltas");
+    const tblEtapas = data.tabela === "recall" ? "chamados_recall_etapas" : (data.tabela === "gato" ? "chamados_gato_etapas" : "chamados_etapas");
 
     // 1. Busca informação da tarefa no catálogo
     const { data: catRows } = await supabase

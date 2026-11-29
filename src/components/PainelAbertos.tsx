@@ -22,7 +22,7 @@ type Props = {
   isLoading?: boolean;
   error?: string | null;
   onChanged?: () => void;
-  tabela?: "faltas" | "recall";
+  tabela?: "faltas" | "recall" | "gato";
 };
 
 const STORAGE_KEY = "visao_geral_modulo_ativo";
@@ -151,7 +151,7 @@ export default function PainelAbertos({ rawData, isLoading, error, onChanged, ta
 
   const effectiveData = moduloData !== null ? moduloData : (rawData || []);
   const effectiveLoading = isLoadingModulo || (isInitialLoading && isLoading);
-  const effectiveTabela = (activeModulo === "recall" ? "recall" : "faltas") as "faltas" | "recall";
+  const effectiveTabela = (activeModulo === "recall" ? "recall" : (activeModulo === "gato" ? "gato" : "faltas")) as "faltas" | "recall" | "gato";
   // Estados dos painéis retráteis
   const [isGraficosOpen, setIsGraficosOpen] = useState(true);
   const [isAtividadesOpen, setIsAtividadesOpen] = useState(true);
@@ -999,7 +999,7 @@ export default function PainelAbertos({ rawData, isLoading, error, onChanged, ta
                   <tr className="bg-slate-100">
                     <th className="sticky top-0 z-20 bg-slate-100 px-4 py-3 text-center min-w-[130px] text-slate-700 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200">Chamado</th>
                     <th className="sticky top-0 z-20 bg-slate-100 px-4 py-3 min-w-[130px] text-slate-700 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200">Tipo</th>
-                    {effectiveTabela === "recall" && <th className="sticky top-0 z-20 bg-slate-100 px-4 py-3 min-w-[120px] text-slate-700 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200">Ref</th>}
+                    {(effectiveTabela === "recall" || effectiveTabela === "gato") && <th className="sticky top-0 z-20 bg-slate-100 px-4 py-3 min-w-[120px] text-slate-700 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200">Ref</th>}
                     <th className="sticky top-0 z-20 bg-slate-100 px-4 py-3 w-28 text-slate-700 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200">Data abertura</th>
                     <th className="sticky top-0 z-20 bg-slate-100 px-3 py-3 w-24 text-center text-slate-700 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200">CD</th>
                     <th className="sticky top-0 z-20 bg-slate-100 px-4 py-3 min-w-[180px] text-slate-700 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200">Tarefa atual</th>
@@ -1010,7 +1010,7 @@ export default function PainelAbertos({ rawData, isLoading, error, onChanged, ta
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {effectiveLoading && (
                     <tr>
-                      <td colSpan={effectiveTabela === "recall" ? 8 : 7} className="py-12 text-center text-slate-500">
+                      <td colSpan={(effectiveTabela === "recall" || effectiveTabela === "gato") ? 8 : 7} className="py-12 text-center text-slate-500">
                         <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-600" />
                         <span>Carregando atividades em aberto...</span>
                       </td>
@@ -1019,7 +1019,7 @@ export default function PainelAbertos({ rawData, isLoading, error, onChanged, ta
 
                   {!effectiveLoading && error && (
                     <tr>
-                      <td colSpan={effectiveTabela === "recall" ? 8 : 7} className="py-10 text-center text-rose-600 font-medium">
+                      <td colSpan={(effectiveTabela === "recall" || effectiveTabela === "gato") ? 8 : 7} className="py-10 text-center text-rose-600 font-medium">
                         Não foi possível carregar os chamados. Tente recarregar.
                       </td>
                     </tr>
@@ -1027,7 +1027,7 @@ export default function PainelAbertos({ rawData, isLoading, error, onChanged, ta
 
                   {!effectiveLoading && !error && pageRows.length === 0 && (
                     <tr>
-                      <td colSpan={effectiveTabela === "recall" ? 8 : 7} className="py-10 text-center text-slate-400">
+                      <td colSpan={(effectiveTabela === "recall" || effectiveTabela === "gato") ? 8 : 7} className="py-10 text-center text-slate-400">
                         Nenhuma atividade encontrada com os filtros selecionados.
                       </td>
                     </tr>

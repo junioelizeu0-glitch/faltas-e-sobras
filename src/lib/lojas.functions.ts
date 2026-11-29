@@ -126,7 +126,7 @@ export const deleteLoja = createServerFn({ method: "POST" })
 
 export type ChamadoVinculadoLoja = {
   id: string;
-  modulo: "faltas" | "recall";
+  modulo: "faltas" | "recall" | "gato";
   chamado: string;
   loja: string;
   tipo: string;
@@ -190,6 +190,24 @@ export const listChamadosByLoja = createServerFn({ method: "GET" })
         dt_pagamento::text AS dt_pagamento
       FROM chamados_recall
       WHERE TRIM(loja) IN (${whereIn})
+      UNION ALL
+      SELECT 
+        'gato' AS modulo,
+        id::text,
+        COALESCE(chamado, '')::text AS chamado,
+        COALESCE(loja, '')::text AS loja,
+        COALESCE(tipo, '')::text AS tipo,
+        COALESCE(cd, '')::text AS cd,
+        COALESCE(nf, '')::text AS nf,
+        COALESCE(situacao, '')::text AS situacao,
+        COALESCE(status_chamado, '')::text AS status_chamado,
+        COALESCE(status_pagamento, '')::text AS status_pagamento,
+        COALESCE(valor, 0)::numeric AS valor,
+        dt_abertura::text AS dt_abertura,
+        dt_finalizacao::text AS dt_finalizacao,
+        dt_pagamento::text AS dt_pagamento
+      FROM chamados_gato
+      WHERE TRIM(loja) IN (${whereIn})
       ORDER BY dt_abertura DESC NULLS LAST
     `.trim();
 
@@ -207,9 +225,10 @@ export const listChamadosByLoja = createServerFn({ method: "GET" })
     }
 
     // Fallback padrão via Supabase JS se a RPC falhar
-    const [faltasRes, recallRes] = await Promise.all([
+    const [faltasRes, recallRes, gatoRes] = await Promise.all([
       supabase.from("chamados_faltas").select("*").in("loja", lojasVariants).order("dt_abertura", { ascending: false }),
       supabase.from("chamados_recall").select("*").in("loja", lojasVariants).order("dt_abertura", { ascending: false }),
+      supabase.from("chamados_gato").select("*").in("loja", lojasVariants).order("dt_abertura", { ascending: false }),
     ]);
 
     const combined: ChamadoVinculadoLoja[] = [];
@@ -249,6 +268,24 @@ export const listChamadosByLoja = createServerFn({ method: "GET" })
         dt_finalizacao: r.dt_finalizacao ? String(r.dt_finalizacao) : null,
         dt_pagamento: r.dt_pagamento ? String(r.dt_pagamento) : null,
       });
+    (gatoRes?.data || []).forEach((r: any) => {
+      combined.push({
+        id: String(r.id),
+        modulo: "gato",
+        chamado: String(r.chamado || ""),
+        loja: String(r.loja || ""),
+        tipo: String(r.tipo || ""),
+        cd: String(r.cd || ""),
+        nf: String(r.nf || ""),
+        situacao: String(r.situacao || ""),
+        status_chamado: String(r.status_chamado || ""),
+        status_pagamento: String(r.status_pagamento || ""),
+        valor: Number(r.valor || 0),
+        dt_abertura: String(r.dt_abertura || ""),
+        dt_finalizacao: r.dt_finalizacao ? String(r.dt_finalizacao) : null,
+        dt_pagamento: r.dt_pagamento ? String(r.dt_pagamento) : null,
+      });
+    });
     });
 
     return combined.sort((a, b) => (b.dt_abertura || "").localeCompare(a.dt_abertura || ""));

@@ -63,7 +63,7 @@ function isMatchExato(valor: any, filtro: string): boolean {
   return false;
 }
 
-type Props = { rawData: any[] | undefined; onChanged?: () => void; tabela?: "faltas" | "recall" };
+type Props = { rawData: any[] | undefined; onChanged?: () => void; tabela?: "faltas" | "recall" | "gato" };
 
 export default function ConsultaChamados({ rawData, onChanged, tabela = "faltas" }: Props) {
   const [busca, setBusca] = useState("");
@@ -96,7 +96,7 @@ export default function ConsultaChamados({ rawData, onChanged, tabela = "faltas"
   useEffect(() => {
     (async () => {
       try {
-        const tipo = tabela === "recall" ? "RECALL" : "FALTAS";
+        const tipo = tabela === "recall" ? "RECALL" : (tabela === "gato" ? "GATO" : "FALTAS");
         const res: any = await listTarefasFn({ data: { tipo } });
         if (Array.isArray(res)) setTarefasCatalogo(res);
       } catch (e) {
@@ -480,7 +480,7 @@ export default function ConsultaChamados({ rawData, onChanged, tabela = "faltas"
                   <th className="sticky top-0 z-20 bg-slate-100 w-8 px-3 py-3"><input type="checkbox" checked={allSelected} onChange={toggleAll} className="cursor-pointer" /></th>
                   <th className="sticky top-0 z-20 bg-slate-100 px-4 py-3 font-bold">Chamado</th>
                   <th className="sticky top-0 z-20 bg-slate-100 px-4 py-3 font-bold">Loja</th>
-                  {tabela === "recall" && <th className="text-left px-3 py-2 font-semibold">Ref</th>}
+                  {(tabela === "recall" || tabela === "gato") && <th className="text-left px-3 py-2 font-semibold">Ref</th>}
                   <th className="text-left px-3 py-2 font-semibold">NF</th>
                   <th className="text-left px-3 py-2 font-semibold">CD</th>
                   <th className="text-left px-3 py-2 font-semibold">Abertura</th>
@@ -518,7 +518,7 @@ export default function ConsultaChamados({ rawData, onChanged, tabela = "faltas"
                           )}
                         </div>
                       </td>
-                      {tabela === "recall" && <td className="px-3 py-2 whitespace-nowrap font-bold text-emerald-700">{r.referencia || r.Referencia || "—"}</td>}
+                      {(tabela === "recall" || tabela === "gato") && <td className="px-3 py-2 whitespace-nowrap font-bold text-emerald-700">{r.referencia || r.Referencia || "—"}</td>}
                       <td className="px-3 py-2 whitespace-nowrap font-medium text-slate-700">{nfVal}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{r.CD || "—"}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{fmtBR(r["Dt Abertura"])}</td>
@@ -570,7 +570,7 @@ export default function ConsultaChamados({ rawData, onChanged, tabela = "faltas"
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
           <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl shadow-2xl w-full max-w-[98vw] sm:max-w-5xl max-h-[94vh] h-full sm:h-[92vh] flex flex-col overflow-hidden border border-slate-200">
             <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-slate-200 bg-slate-50/80 shrink-0">
-              <h2 className="text-base font-bold text-slate-800">{tabela === "recall" ? "Novo Chamado de Recall" : "Novo Chamado"}</h2>
+              <h2 className="text-base font-bold text-slate-800">{tabela === "recall" ? "Novo Chamado de Recall" : (tabela === "gato" ? "Novo Chamado — GATO" : "Novo Chamado")}</h2>
               <button onClick={() => setCreating(false)} className="text-slate-400 hover:text-slate-700 p-1.5 hover:bg-slate-200/60 rounded-xl transition-colors cursor-pointer"><X className="w-5 h-5" /></button>
             </div>
             <div className="flex-1 min-h-0 flex flex-col overflow-hidden">

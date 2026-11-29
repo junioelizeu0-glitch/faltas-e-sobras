@@ -53,6 +53,19 @@ function RecallContainer({ selectedSubmenu, setSelectedSubmenu, rawData, refetch
   return null;
 }
 
+function GatoContainer({ selectedSubmenu, setSelectedSubmenu, rawData, refetch }: { selectedSubmenu: string; setSelectedSubmenu: (val: string | null) => void; rawData: any[]; refetch: () => void }) {
+  if (selectedSubmenu === "gato_novo") {
+    return <NovoChamadoForm rawData={rawData} onCreated={() => refetch()} onClose={() => setSelectedSubmenu(null)} tabela="gato" />;
+  }
+
+  if (selectedSubmenu === "gato_consulta") {
+    return <ConsultaChamados rawData={rawData} onChanged={() => refetch()} tabela="gato" />;
+  }
+
+  return null;
+}
+
+
 // --- MOCK DATA ---
 const evolucaoMensal = [
   { name: 'Jan', abertos: 420, aprovados: 180, recusados: 200, pendentes: 40, valAberto: 70000, valAprovado: 35000, valPago: 30000, valPendente: 5000, valRecusado: 25000, valPendenteAnalise: 10000 },
@@ -2306,7 +2319,7 @@ export default function Dashboard() {
     }));
   };
 
-  const tabelaAtual: "faltas" | "recall" = selectedSubmenu && selectedSubmenu.startsWith("recall_") ? "recall" : "faltas";
+  const tabelaAtual: "faltas" | "recall" | "gato" = selectedSubmenu && selectedSubmenu.startsWith("recall_") ? "recall" : (selectedSubmenu && selectedSubmenu.startsWith("gato_") ? "gato" : "faltas");
   const { kpis, filterOptions, isLoading, isRefetching, error, refetch, rawData } = useDashboardData(activeFilters, tabelaAtual);
   
   useEffect(() => {
@@ -2684,7 +2697,7 @@ export default function Dashboard() {
       { id: 'financeiro', label: 'Financeiro', icon: DollarSign },
       { id: 'referencias', label: 'Fornecedores / Refs', icon: Package },
     ];
-    if (tabelaAtual !== 'recall') {
+    if (tabelaAtual !== 'recall' && tabelaAtual !== 'gato') {
       list.push(
         { id: 'transp_geral', label: 'Transportadoras', icon: Truck },
         { id: 'conf_geral', label: 'Conferentes', icon: Users }
@@ -2758,6 +2771,12 @@ export default function Dashboard() {
           </ErrorBoundary>
         )}
 
+        {selectedSubmenu && ['gato_novo', 'gato_consulta'].includes(selectedSubmenu) && (
+          <ErrorBoundary fallbackTitle="Erro ao carregar módulo Gato">
+            <GatoContainer selectedSubmenu={selectedSubmenu} setSelectedSubmenu={setSelectedSubmenu} rawData={rawData} refetch={refetch} />
+          </ErrorBoundary>
+        )}
+
         {selectedSubmenu === 'cad_produtos' && (
           <ErrorBoundary fallbackTitle="Erro ao carregar Cadastro de Produtos">
             <CadastroProdutos />
@@ -2808,7 +2827,7 @@ export default function Dashboard() {
           </ErrorBoundary>
         )}
 
-        {(selectedSubmenu === 'relatorio' || selectedSubmenu === 'recall_relatorio') && (
+        {(selectedSubmenu === 'relatorio' || selectedSubmenu === 'recall_relatorio' || selectedSubmenu === 'gato_relatorio') && (
           <div className="flex-1 flex flex-col overflow-hidden bg-slate-50">
             {/* Header Corporativo */}
             <header className="h-14 bg-white border-b border-slate-200 shadow-sm flex items-center justify-between px-6 flex-shrink-0 z-30">
@@ -2817,7 +2836,7 @@ export default function Dashboard() {
                   <img src="https://iili.io/CKolF1t.png" alt="Logo" className="object-cover w-full h-full" referrerPolicy="no-referrer" />
                 </div>
                 <div>
-                  <h1 className="text-sm font-bold tracking-wide text-slate-800">Dashboard <span className="text-slate-500 font-medium">| {tabelaAtual === 'recall' ? 'Recall' : 'Faltas e Sobras'}</span></h1>
+                  <h1 className="text-sm font-bold tracking-wide text-slate-800">Dashboard <span className="text-slate-500 font-medium">| {tabelaAtual === 'recall' ? 'Recall' : (tabelaAtual === 'gato' ? 'Gato' : 'Faltas e Sobras')}</span></h1>
                 </div>
               </div>
               <div className="flex items-center gap-4 text-xs font-semibold text-slate-600">
@@ -2878,7 +2897,7 @@ export default function Dashboard() {
                   </select>
                </div>
 
-               {tabelaAtual !== 'recall' && (
+               {tabelaAtual !== 'recall' && tabelaAtual !== 'gato' && (
                  <div className="flex flex-col gap-1.5 flex-1 min-w-[140px] sm:max-w-[200px]">
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Transportadora</label>
                     <select value={filterSelections.transp} onChange={(e) => setFilterSelections({...filterSelections, transp: e.target.value})} className="bg-white border border-slate-300 text-slate-700 h-9 px-3 rounded shadow-sm outline-none focus:ring-1 focus:ring-blue-500 font-medium cursor-pointer text-xs">

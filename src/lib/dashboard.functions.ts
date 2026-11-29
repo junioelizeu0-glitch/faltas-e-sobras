@@ -23,7 +23,7 @@ function isValidRef(ref: any): boolean {
 }
 
 function toApiShape(row: any) {
-  const refsList = row.chamados_recall_referencias || row.chamados_referencias || row.referencias || [];
+  const refsList = row.chamados_gato_referencias || row.chamados_recall_referencias || row.chamados_referencias || row.referencias || [];
   let validRefs: string[] = [];
 
   if (Array.isArray(refsList)) {
@@ -66,6 +66,14 @@ function toApiShape(row: any) {
     Referencia: refText,
     glpi: row.glpi ?? row.GLPI ?? "",
     GLPI: row.glpi ?? row.GLPI ?? "",
+    codigo_postagem: row.codigo_postagem ?? "",
+    "Código": row.codigo_postagem ?? "",
+    etiqueta_original: row.etiqueta_original ?? "",
+    "Etiqueta original": row.etiqueta_original ?? "",
+    dt_fat: row.dt_fat ?? "",
+    "Dt Fat": row.dt_fat ?? "",
+    dt_programacao_pagamento: row.dt_programacao_pagamento ?? "",
+    "Dt Programação Pagamento": row.dt_programacao_pagamento ?? "",
   };
 }
 
@@ -76,8 +84,8 @@ export const fetchDashboardData = createServerFn({ method: "GET" })
       const { requireUnlockedSession } = await import("@/lib/gate.server"); await requireUnlockedSession();
       const supabase = await getSupabase();
       const rawTabela = inputData?.tabela || "faltas";
-      const targetTable = rawTabela === "recall" ? "chamados_recall" : (rawTabela.startsWith("chamados_") ? rawTabela : `chamados_${rawTabela}`);
-      const refsTable = inputData?.tabela === "recall" ? "chamados_recall_referencias" : "chamados_referencias";
+      const targetTable = rawTabela === "recall" ? "chamados_recall" : (rawTabela === "gato" ? "chamados_gato" : (rawTabela.startsWith("chamados_") ? rawTabela : `chamados_${rawTabela}`));
+      const refsTable = inputData?.tabela === "recall" ? "chamados_recall_referencias" : (inputData?.tabela === "gato" ? "chamados_gato_referencias" : "chamados_referencias");
       const selectQuery = `*, ${refsTable}(referencia)`;
       const all: any[] = [];
       let from = 0;
@@ -147,6 +155,7 @@ export const getModulosComChamadosAbertos = createServerFn({ method: "GET" })
 
     if (!tables.includes("chamados_faltas")) tables.unshift("chamados_faltas");
     if (!tables.includes("chamados_recall")) tables.push("chamados_recall");
+    if (!tables.includes("chamados_gato")) tables.push("chamados_gato");
 
     tables = Array.from(new Set(tables));
 
@@ -160,6 +169,8 @@ export const getModulosComChamadosAbertos = createServerFn({ method: "GET" })
         label = "Faltas e Sobras";
       } else if (rawId === "recall") {
         label = "Recall";
+      } else if (rawId === "gato") {
+        label = "Gato";
       } else {
         label = rawId.charAt(0).toUpperCase() + rawId.slice(1).replace(/_/g, " ");
       }
