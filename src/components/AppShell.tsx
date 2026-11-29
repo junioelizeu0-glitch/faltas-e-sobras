@@ -53,6 +53,10 @@ const groups = [
     keys: ["recall_novo", "recall_consulta", "recall_relatorio"],
     items: [
       { key: "recall_novo", label: "Novo chamado", icon: Plus },
+      { key: "recall_consulta", label: "Consulta", icon: Search },
+      { key: "recall_relatorio", label: "Relatórios", icon: BarChart2 },
+    ],
+  },
   {
     label: "Gato",
     icon: Cat,
@@ -61,10 +65,6 @@ const groups = [
       { key: "gato_novo", label: "Novo chamado", icon: Plus },
       { key: "gato_consulta", label: "Consulta", icon: Search },
       { key: "gato_relatorio", label: "Relatórios", icon: BarChart2 },
-    ],
-  },
-      { key: "recall_consulta", label: "Consulta", icon: Search },
-      { key: "recall_relatorio", label: "Relatórios", icon: BarChart2 },
     ],
   },
   {

@@ -268,6 +268,8 @@ export const listChamadosByLoja = createServerFn({ method: "GET" })
         dt_finalizacao: r.dt_finalizacao ? String(r.dt_finalizacao) : null,
         dt_pagamento: r.dt_pagamento ? String(r.dt_pagamento) : null,
       });
+    });
+
     (gatoRes?.data || []).forEach((r: any) => {
       combined.push({
         id: String(r.id),
@@ -285,7 +287,6 @@ export const listChamadosByLoja = createServerFn({ method: "GET" })
         dt_finalizacao: r.dt_finalizacao ? String(r.dt_finalizacao) : null,
         dt_pagamento: r.dt_pagamento ? String(r.dt_pagamento) : null,
       });
-    });
     });
 
     return combined.sort((a, b) => (b.dt_abertura || "").localeCompare(a.dt_abertura || ""));
