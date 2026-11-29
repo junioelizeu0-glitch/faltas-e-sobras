@@ -25,6 +25,7 @@ import {
   Home,
   RefreshCcw,
   Sliders,
+  Cat,
 } from "lucide-react";
 import SessionGuard from "@/components/SessionGuard";
 
