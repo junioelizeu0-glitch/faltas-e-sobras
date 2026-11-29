@@ -25,9 +25,30 @@ import {
   Home,
   RefreshCcw,
   Sliders,
-  Cat,
 } from "lucide-react";
 import SessionGuard from "@/components/SessionGuard";
+
+function ShoeIcon({ className, ...props }: React.ComponentProps<"svg">) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      {...props}
+    >
+      <path d="M2 17h20c-.5-3-2.5-4.5-5.5-5-2-.3-3.5-1.5-4.5-3.5L10.5 5H6v5.5c0 2-1 3.5-3 4.5L2 17z" />
+      <path d="M3.5 17v2.5a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5V17" />
+      <path d="M15 17v2.5a.5.5 0 0 0 .5.5h5a.5.5 0 0 0 .5-.5V17" />
+    </svg>
+  );
+}
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -60,7 +81,7 @@ const groups = [
   },
   {
     label: "Gato",
-    icon: Cat,
+    icon: ShoeIcon,
     keys: ["gato_novo", "gato_consulta", "gato_relatorio"],
     items: [
       { key: "gato_novo", label: "Novo chamado", icon: Plus },
