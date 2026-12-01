@@ -211,7 +211,7 @@ export default function ConsultaChamados({ rawData, onChanged, tabela = "faltas"
         }
 
         if (!fGlobal) return true;
-        return [r.Chamado, r.Loja, r.parceiro, getParceiroByLoja(r.Loja), r.NF, r.nf_venda, r.CD, r.Transportadora, r.Conferente, t]
+        return [r.Chamado, r.Loja, r.parceiro, getParceiroByLoja(r.Loja), r.NF, r.nf_venda, r.codigo_separador, r.CD, r.Transportadora, r.Conferente, t]
           .map((v) => String(v ?? "").toLowerCase()).some((s) => s.includes(fGlobal));
       })
       .sort((a: any, b: any) => (parseDataBR(b["Dt Abertura"])?.getTime() ?? 0) - (parseDataBR(a["Dt Abertura"])?.getTime() ?? 0));
@@ -485,6 +485,7 @@ export default function ConsultaChamados({ rawData, onChanged, tabela = "faltas"
                   {(tabela === "recall" || tabela === "gato") && <th className="text-left px-3 py-2 font-semibold">Ref</th>}
                   <th className="text-left px-3 py-2 font-semibold">NF</th>
                   {tabela === "gato" && <th className="text-left px-3 py-2 font-semibold">NF Venda</th>}
+                  {tabela === "gato" && <th className="text-left px-3 py-2 font-semibold">Cód. Separador</th>}
                   <th className="text-left px-3 py-2 font-semibold">CD</th>
                   <th className="text-left px-3 py-2 font-semibold">Abertura</th>
                   <th className="text-left px-3 py-2 font-semibold">Tarefa Atual</th>
@@ -524,6 +525,7 @@ export default function ConsultaChamados({ rawData, onChanged, tabela = "faltas"
                       {(tabela === "recall" || tabela === "gato") && <td className="px-3 py-2 whitespace-nowrap font-bold text-emerald-700">{r.referencia || r.Referencia || "—"}</td>}
                       <td className="px-3 py-2 whitespace-nowrap font-medium text-slate-700">{nfVal}</td>
                       {tabela === "gato" && <td className="px-3 py-2 whitespace-nowrap font-medium text-slate-700">{r.nf_venda || r.NFVenda || "—"}</td>}
+                      {tabela === "gato" && <td className="px-3 py-2 whitespace-nowrap font-medium text-slate-700">{r.codigo_separador || r["Código Separador"] || "—"}</td>}
                       <td className="px-3 py-2 whitespace-nowrap">{r.CD || "—"}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{fmtBR(r["Dt Abertura"])}</td>
                       <td className="px-3 py-2 max-w-[220px] truncate" title={tarefaAtual(r)}>{tarefaAtual(r)}</td>
@@ -537,7 +539,7 @@ export default function ConsultaChamados({ rawData, onChanged, tabela = "faltas"
                     </tr>
                   );
                 })}
-                {linhas.length === 0 && <tr><td colSpan={tabela === "gato" ? 13 : (tabela === "recall" ? 12 : 11)} className="px-4 py-8 text-center text-slate-400">Nenhum chamado encontrado para os filtros selecionados.</td></tr>}
+                {linhas.length === 0 && <tr><td colSpan={tabela === "gato" ? 14 : (tabela === "recall" ? 12 : 11)} className="px-4 py-8 text-center text-slate-400">Nenhum chamado encontrado para os filtros selecionados.</td></tr>}
               </tbody>
             </table>
           </div>

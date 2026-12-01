@@ -116,6 +116,7 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
     "Dt Fat": modeProp === "novo" ? "" : (initialChamado?.["Dt Fat"] || initialChamado?.dt_fat || ""),
     "Dt Programação Pagamento": modeProp === "novo" ? "" : (initialChamado?.["Dt Programação Pagamento"] || initialChamado?.dt_programacao_pagamento || ""),
     codigo_postagem: modeProp === "novo" ? "" : (initialChamado?.codigo_postagem || initialChamado?.["Código"] || ""),
+    codigo_separador: modeProp === "novo" ? "" : (initialChamado?.codigo_separador || initialChamado?.["Código Separador"] || ""),
     etiqueta_original: modeProp === "novo" ? "Não" : (initialChamado?.etiqueta_original || initialChamado?.["Etiqueta original"] || "Não"),
   }));
 
@@ -171,7 +172,7 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
           Tipo: c.tipo || "Franquia",
           NF: String(c.nf ?? ""),
           NFVenda: String(c.nf_venda ?? c.NFVenda ?? c["NF Venda"] ?? ""),
-          "Dt Emissão": c.dt_emissao || "",
+          "Dt Emissão": c.dt_emissao || c.dt_fat || "",
           CD: c.cd || "",
           "Situação ": c.situacao || (tabela === "recall" || tabela === "gato" ? "" : "Aguardando monitoramento"),
           "Dt Abertura": c.dt_abertura || "",
@@ -188,6 +189,7 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
           "Dt Fat": c.dt_fat || "",
           "Dt Programação Pagamento": c.dt_programacao_pagamento || "",
           codigo_postagem: c.codigo_postagem || "",
+          codigo_separador: String(c.codigo_separador ?? ""),
           etiqueta_original: c.etiqueta_original || "Não",
         });
         setRefs((res.referencias || []).map((r: any) => ({
@@ -413,25 +415,26 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
         Transportadora: form.Transportadora, Conferente: form.Conferente,
         Periodo: primeiroDiaMesISO(form["Dt Abertura"]),
         GLPI: form.GLPI,
-        "Dt Fat": tabela === "gato" ? (form["Dt Fat"] || "") : undefined,
+        "Dt Fat": tabela === "gato" ? (form["Dt Emissão"] || form["Dt Fat"] || "") : undefined,
         "Dt Programação Pagamento": tabela === "gato" ? (form["Dt Programação Pagamento"] || "") : undefined,
         codigo_postagem: tabela === "gato" ? (form.codigo_postagem || "") : undefined,
+        codigo_separador: tabela === "gato" ? (form.codigo_separador || "") : undefined,
         etiqueta_original: tabela === "gato" ? (form.etiqueta_original || "Não") : undefined,
       },
       referencias: tabela === "recall"
         ? (form.Referencia?.trim() ? [{ referencia: form.Referencia.trim() }] : [])
         : tabela === "gato"
-        ? (form.Referencia?.trim() || form.Tamanho?.trim()
+          ? (form.Referencia?.trim() || form.Tamanho?.trim()
             ? [{
-                referencia: form.Referencia?.trim() || "",
-                tamanho: form.Tamanho?.trim() || "",
-                quantidade: refs[0]?.quantidade || "1",
-              }]
+              referencia: form.Referencia?.trim() || "",
+              tamanho: form.Tamanho?.trim() || "",
+              quantidade: refs[0]?.quantidade || "1",
+            }]
             : [])
-        : refs.map((r) => ({
-          referencia: r.referencia, cor: r.cor, descricao: r.descricao,
-          fornecedor: r.fornecedor, tamanho: r.tamanho, quantidade: r.quantidade,
-        })),
+          : refs.map((r) => ({
+            referencia: r.referencia, cor: r.cor, descricao: r.descricao,
+            fornecedor: r.fornecedor, tamanho: r.tamanho, quantidade: r.quantidade,
+          })),
       etapas: (tabela === "recall" || tabela === "gato") ? [] : etapas.map((e, i) => ({
         tarefa_id: e.tarefa_id, nome_tarefa: e.nome_tarefa,
         dias_uteis_previsto: e.dias_uteis_previsto, dt_inicio: e.dt_inicio || null,
@@ -479,7 +482,7 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
       Motivo: "", Transportadora: "", Conferente: "",
       _valor: "", Referencia: "", Tamanho: "",
       "Dt Fat": "", "Dt Programação Pagamento": "",
-      codigo_postagem: "", etiqueta_original: "Não",
+      codigo_postagem: "", codigo_separador: "", etiqueta_original: "Não",
     });
     setRefs([]);
     setEtapas([]);
@@ -750,7 +753,7 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
                     Motivo: "", Transportadora: "", Conferente: "",
                     _valor: "", Referencia: "", Tamanho: "",
                     "Dt Fat": "", "Dt Programação Pagamento": "",
-                    codigo_postagem: "", etiqueta_original: "Não",
+                    codigo_postagem: "", codigo_separador: "", etiqueta_original: "Não",
                   });
                   setRefs([]); setEtapas([]); setFeedback(null);
                   toast.info("Inclusão cancelada");
@@ -894,6 +897,7 @@ function CadastroTab({ form, setField, statusPagamento, sla, transp, confs, moti
           <Field label="Tipo *" className="w-full sm:w-auto flex-1 min-w-[130px] sm:max-w-[160px]"><select value={form.Tipo} onChange={(e) => setField("Tipo", e.target.value)} className={inputCls} required><option value="">— Selecionar —</option>{TIPO_OPCOES.map((o) => <option key={o}>{o}</option>)}</select></Field>
           <Field label="CD *" className="w-full sm:w-auto flex-1 min-w-[80px] sm:max-w-[110px]"><select value={form.CD} onChange={(e) => setField("CD", e.target.value)} className={inputCls} required><option value="">—</option>{CD_OPCOES.map((o) => <option key={o}>{o}</option>)}</select></Field>
           <Field label={isImportacaoNFRecall ? "NF *" : "NF"} className="w-full sm:w-auto flex-1 min-w-[120px] sm:max-w-[150px]"><input type="text" inputMode="numeric" value={form.NF} onChange={(e) => setField("NF", e.target.value.replace(/[^0-9]/g, "").slice(0, 15))} placeholder="Apenas números" className={inputCls} /></Field>
+          <Field label={isImportacaoNFRecall ? "Data Emissão *" : "Data Emissão"} className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input type="date" value={form["Dt Emissão"]} onChange={(e) => setField("Dt Emissão", e.target.value)} className={inputCls} /></Field>
           {tabela === "gato" && (
             <Field label="NF Venda" className="w-full sm:w-auto flex-1 min-w-[120px] sm:max-w-[150px]">
               <input
@@ -906,13 +910,7 @@ function CadastroTab({ form, setField, statusPagamento, sla, transp, confs, moti
               />
             </Field>
           )}
-          <Field label={isImportacaoNFRecall ? "Data Emissão *" : "Data Emissão"} className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input type="date" value={form["Dt Emissão"]} onChange={(e) => setField("Dt Emissão", e.target.value)} className={inputCls} /></Field>
           <Field label={isImportacaoNFRecall ? "Valor *" : "Valor"} className="w-full sm:w-auto flex-1 min-w-[120px] sm:max-w-[150px]"><input type="number" step="0.01" value={form._valor} onChange={(e) => setField("_valor", e.target.value.slice(0, 14))} className={inputCls} /></Field>
-                    {tabela === "gato" && (
-            <Field label="Data Faturamento" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]">
-              <input type="date" value={form["Dt Fat"]} onChange={(e) => setField("Dt Fat", e.target.value)} className={inputCls} />
-            </Field>
-          )}
           {(tabela === "recall" || tabela === "gato") && (
             <Field label={isImportacaoNFRecall ? "Ref *" : "Ref"} className="w-full sm:w-auto flex-1 min-w-[130px] sm:max-w-[160px]">
               <input
@@ -925,15 +923,26 @@ function CadastroTab({ form, setField, statusPagamento, sla, transp, confs, moti
             </Field>
           )}
           {tabela === "gato" && (
-            <Field label="Tamanho" className="w-full sm:w-auto flex-1 min-w-[100px] sm:max-w-[130px]">
-              <input
-                type="text"
-                value={form.Tamanho || ""}
-                onChange={(e) => setField("Tamanho", e.target.value)}
-                placeholder="Ex: 38"
-                className={inputCls + " font-medium text-slate-800"}
-              />
-            </Field>
+            <>
+              <Field label="Tamanho" className="w-full sm:w-auto flex-1 min-w-[100px] sm:max-w-[130px]">
+                <input
+                  type="text"
+                  value={form.Tamanho || ""}
+                  onChange={(e) => setField("Tamanho", e.target.value)}
+                  placeholder="Ex: 38"
+                  className={inputCls + " font-medium text-slate-800"}
+                />
+              </Field>
+              <Field label="Código Separador" className="w-full sm:w-auto flex-1 min-w-[130px] sm:max-w-[170px]">
+                <input
+                  type="text"
+                  value={form.codigo_separador || ""}
+                  onChange={(e) => setField("codigo_separador", e.target.value)}
+                  placeholder="Ex: 12345"
+                  className={inputCls + " font-medium text-slate-800"}
+                />
+              </Field>
+            </>
           )}
         </div>
       </section>
@@ -942,7 +951,7 @@ function CadastroTab({ form, setField, statusPagamento, sla, transp, confs, moti
         <div className="flex flex-wrap gap-2.5 sm:gap-3">
           <Field label="Data Abertura *" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input type="date" value={form["Dt Abertura"]} onChange={(e) => setField("Dt Abertura", e.target.value)} className={inputCls} required /></Field>
           <Field label="Data Finalização" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input type="date" value={form["Dt Finalização"]} onChange={(e) => setField("Dt Finalização", e.target.value)} className={inputCls} /></Field>
-                    {tabela === "gato" && (
+          {tabela === "gato" && (
             <Field label="Dt Prog. Pagamento" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]">
               <input type="date" value={form["Dt Programação Pagamento"]} onChange={(e) => setField("Dt Programação Pagamento", e.target.value)} className={inputCls} />
             </Field>

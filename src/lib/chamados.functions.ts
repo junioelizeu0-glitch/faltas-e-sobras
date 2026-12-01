@@ -153,7 +153,7 @@ async function ensureDefaultSituacoes(supabase: any) {
   try {
     // 1. Limpa registros duplicados da tabela tarefas_catalogo no banco
     const { data: allRows } = await supabase.from("tarefas_catalogo").select("*").order("ordem", { ascending: true });
-    
+
     if (allRows && allRows.length > 0) {
       const grouped = new Map<string, any[]>();
       for (const row of allRows) {
@@ -172,12 +172,12 @@ async function ensureDefaultSituacoes(supabase: any) {
         if (group.length > 1) {
           // Mantém a linha principal (preferencialmente nome exato sem sufixo ou menor ID/ordem)
           const primary = group.find((r: any) => String(r.nome || "").trim().toLowerCase() === key) || group[0];
-          
+
           const mergedFaltas = group.some((r: any) => r.aplica_faltas !== false);
           const mergedSobras = group.some((r: any) => !!r.aplica_sobras);
           const mergedRecall = group.some((r: any) => !!r.aplica_recall || /\[recall\]/i.test(r.nome));
           const mergedAtivo = group.some((r: any) => r.ativo !== false);
-          
+
           await supabase.from("tarefas_catalogo").update({
             nome: cleanNome,
             aplica_faltas: mergedFaltas,
@@ -191,10 +191,10 @@ async function ensureDefaultSituacoes(supabase: any) {
               idsToDelete.push(row.id);
               try {
                 await supabase.from("chamados_etapas").update({ tarefa_id: primary.id }).eq("tarefa_id", row.id);
-              } catch (e) {}
+              } catch (e) { }
               try {
                 await supabase.from("chamados_recall_etapas").update({ tarefa_id: primary.id }).eq("tarefa_id", row.id);
-              } catch (e) {}
+              } catch (e) { }
             }
           }
         } else {
@@ -240,7 +240,7 @@ async function ensureDefaultSituacoes(supabase: any) {
       await supabase.rpc("aiiliana_run_sql", {
         sql: "ALTER TABLE public.chamados_recall ADD COLUMN IF NOT EXISTS glpi TEXT;"
       });
-    } catch {}
+    } catch { }
   } catch (e) {
     /* silent fallback */
   }
@@ -520,9 +520,8 @@ function buildChamadoDbRow(tabela: "faltas" | "recall" | "gato" | undefined, c: 
       tipo: nullIfEmpty(c.Tipo),
       nf: nullIfEmpty(c.NF),
       nf_venda: nullIfEmpty(c.NFVenda || c.nf_venda || c["NF Venda"]),
-      dt_emissao: dateOrNull(c["Dt Emissão"] || c.dt_emissao),
       valor: numOrNull(c[" Valor "] ?? c.valor),
-      dt_fat: dateOrNull(c["Dt Fat"] || c.dt_fat),
+      dt_fat: dateOrNull(c["Dt Emissão"] || c["Dt Fat"] || c.dt_fat || c.dt_emissao),
       cd: nullIfEmpty(c.CD),
       situacao: nullIfEmpty(c["Situação "] ?? c.situacao),
       dt_abertura: dateOrNull(c["Dt Abertura"] ?? c.dt_abertura),
@@ -533,6 +532,7 @@ function buildChamadoDbRow(tabela: "faltas" | "recall" | "gato" | undefined, c: 
       status_pagamento: nullIfEmpty(c["Status Pagamento"] ?? c.status_pagamento),
       status_chamado: nullIfEmpty(c["Status Chamado"] ?? c.status_chamado),
       codigo_postagem: nullIfEmpty(c.codigo_postagem ?? c["Código"]),
+      codigo_separador: nullIfEmpty(c.codigo_separador ?? c["Código Separador"]),
       etiqueta_original: nullIfEmpty(c.etiqueta_original ?? c["Etiqueta original"]),
       periodo: dateOrNull(c.Periodo ?? c.periodo),
     };
@@ -594,6 +594,23 @@ async function executeWithMissingColumnFallback<T>(
   }
 
   return { data: res.data, error: res.error, strippedColumns };
+}
+
+function buildGatoMissingColumnWarning(
+  tabela: "faltas" | "recall" | "gato" | undefined,
+  strippedColumns: string[],
+  row: Record<string, any>,
+): string | undefined {
+  if (tabela !== "gato" || strippedColumns.length === 0) return undefined;
+  const labels: Record<string, string> = {
+    nf_venda: "NF Venda (nf_venda)",
+    codigo_separador: "Código Separador (codigo_separador)",
+  };
+  const pending = strippedColumns
+    .filter((col) => labels[col] && row[col])
+    .map((col) => labels[col]);
+  if (!pending.length) return undefined;
+  return `Chamado salvo, mas ${pending.join(" e ")} ainda não existe no Supabase. Execute a migration SQL para persistir.`;
 }
 
 // ===== Chamado completo =====
@@ -723,10 +740,7 @@ export const createChamadoCompleto = createServerFn({ method: "POST" })
       } catch (e) { console.error("[sync] insert:", e); }
     }
 
-    const warning =
-      data.tabela === "gato" && strippedColumns.includes("nf_venda") && chamadoRow.nf_venda
-        ? "Chamado salvo, mas a coluna 'nf_venda' ainda não existe no Supabase. Execute a migration SQL para persistir NF Venda."
-        : undefined;
+    const warning = buildGatoMissingColumnWarning(data.tabela, strippedColumns, chamadoRow);
 
     return { ok: true, id: chamado_id, warning };
   });
@@ -900,10 +914,7 @@ export const updateChamadoCompleto = createServerFn({ method: "POST" })
       } catch (e) { console.error("[sync] update:", e); }
     }
 
-    const warning =
-      data.tabela === "gato" && strippedColumns.includes("nf_venda") && row.nf_venda
-        ? "Chamado atualizado, mas a coluna 'nf_venda' ainda não existe no Supabase. Execute a migration SQL para persistir NF Venda."
-        : undefined;
+    const warning = buildGatoMissingColumnWarning(data.tabela, strippedColumns, row);
 
     return { ok: true, id: data.id, warning };
   });
