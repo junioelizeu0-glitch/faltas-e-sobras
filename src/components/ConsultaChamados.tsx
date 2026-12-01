@@ -205,11 +205,13 @@ export default function ConsultaChamados({ rawData, onChanged, tabela = "faltas"
 
         if (filtroNF.trim()) {
           const nf = r.NF ?? r["Nº Nfe"] ?? r.nfe;
-          if (!isMatchExato(nf, filtroNF)) return false;
+          const nfVenda = r.nf_venda ?? r.NFVenda ?? r["NF Venda"];
+          const matchNF = isMatchExato(nf, filtroNF) || (tabela === "gato" && isMatchExato(nfVenda, filtroNF));
+          if (!matchNF) return false;
         }
 
         if (!fGlobal) return true;
-        return [r.Chamado, r.Loja, r.parceiro, getParceiroByLoja(r.Loja), r.NF, r.CD, r.Transportadora, r.Conferente, t]
+        return [r.Chamado, r.Loja, r.parceiro, getParceiroByLoja(r.Loja), r.NF, r.nf_venda, r.CD, r.Transportadora, r.Conferente, t]
           .map((v) => String(v ?? "").toLowerCase()).some((s) => s.includes(fGlobal));
       })
       .sort((a: any, b: any) => (parseDataBR(b["Dt Abertura"])?.getTime() ?? 0) - (parseDataBR(a["Dt Abertura"])?.getTime() ?? 0));
@@ -425,7 +427,7 @@ export default function ConsultaChamados({ rawData, onChanged, tabela = "faltas"
               className="text-xs border border-slate-200 rounded-xl px-3 py-2 bg-white cursor-pointer font-semibold outline-none focus:border-emerald-500"
             >
               <option value="Todos">Todos os Status</option>
-              {STATUS_CHAMADO_OPCOES.map((s) => <option key={s} value={s}>{s}</option>)}
+              {(tabela === "gato" ? ["Em Aberto", "Finalizado"] : STATUS_CHAMADO_OPCOES).map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
 
@@ -482,6 +484,7 @@ export default function ConsultaChamados({ rawData, onChanged, tabela = "faltas"
                   <th className="sticky top-0 z-20 bg-slate-100 px-4 py-3 font-bold">Loja</th>
                   {(tabela === "recall" || tabela === "gato") && <th className="text-left px-3 py-2 font-semibold">Ref</th>}
                   <th className="text-left px-3 py-2 font-semibold">NF</th>
+                  {tabela === "gato" && <th className="text-left px-3 py-2 font-semibold">NF Venda</th>}
                   <th className="text-left px-3 py-2 font-semibold">CD</th>
                   <th className="text-left px-3 py-2 font-semibold">Abertura</th>
                   <th className="text-left px-3 py-2 font-semibold">Tarefa Atual</th>
@@ -520,6 +523,7 @@ export default function ConsultaChamados({ rawData, onChanged, tabela = "faltas"
                       </td>
                       {(tabela === "recall" || tabela === "gato") && <td className="px-3 py-2 whitespace-nowrap font-bold text-emerald-700">{r.referencia || r.Referencia || "—"}</td>}
                       <td className="px-3 py-2 whitespace-nowrap font-medium text-slate-700">{nfVal}</td>
+                      {tabela === "gato" && <td className="px-3 py-2 whitespace-nowrap font-medium text-slate-700">{r.nf_venda || r.NFVenda || "—"}</td>}
                       <td className="px-3 py-2 whitespace-nowrap">{r.CD || "—"}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{fmtBR(r["Dt Abertura"])}</td>
                       <td className="px-3 py-2 max-w-[220px] truncate" title={tarefaAtual(r)}>{tarefaAtual(r)}</td>
@@ -533,7 +537,7 @@ export default function ConsultaChamados({ rawData, onChanged, tabela = "faltas"
                     </tr>
                   );
                 })}
-                {linhas.length === 0 && <tr><td colSpan={11} className="px-4 py-8 text-center text-slate-400">Nenhum chamado encontrado para os filtros selecionados.</td></tr>}
+                {linhas.length === 0 && <tr><td colSpan={tabela === "gato" ? 13 : (tabela === "recall" ? 12 : 11)} className="px-4 py-8 text-center text-slate-400">Nenhum chamado encontrado para os filtros selecionados.</td></tr>}
               </tbody>
             </table>
           </div>

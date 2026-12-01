@@ -103,11 +103,13 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
     Chamado: modeProp === "novo" ? "" : (initialChamado?.Chamado ? String(initialChamado.Chamado) : ""),
     GLPI: modeProp === "novo" ? "" : (initialChamado?.GLPI || initialChamado?.glpi ? String(initialChamado?.GLPI || initialChamado?.glpi) : ""),
     Loja: "", Tipo: "", NF: "",
+    NFVenda: modeProp === "novo" ? "" : (initialChamado?.NFVenda || initialChamado?.nf_venda || initialChamado?.["NF Venda"] || ""),
     "Dt Emissão": "", CD: modeProp === "novo" ? "" : (initialChamado?.CD || ""),
-    "Situação ": modeProp === "novo" ? (tabela === "recall" ? "" : "Aguardando monitoramento") : (initialChamado?.["Situação "] || ""),
+    "Situação ": modeProp === "novo" ? (tabela === "recall" || tabela === "gato" ? "" : "Aguardando monitoramento") : (initialChamado?.["Situação "] || ""),
     "Dt Abertura": modeProp === "novo" ? "" : (initialChamado?.["Dt Abertura"] || ""),
     "Dt Finalização": "", "Dt Pagamento": "",
-    "Status Chamado": modeProp === "novo" ? (tabela === "recall" ? "Aprovado" : "Pendente Monitoramento") : (initialChamado?.["Status Chamado"] || (tabela === "recall" ? "Aprovado" : "Pendente Monitoramento")),
+    "Status Pagamento": modeProp === "novo" ? "Não Pago" : (initialChamado?.["Status Pagamento"] || "Não Pago"),
+    "Status Chamado": modeProp === "novo" ? (tabela === "recall" ? "Aprovado" : (tabela === "gato" ? "Em Aberto" : "Pendente Monitoramento")) : (initialChamado?.["Status Chamado"] || (tabela === "recall" ? "Aprovado" : (tabela === "gato" ? "Em Aberto" : "Pendente Monitoramento"))),
     Motivo: "", Transportadora: "", Conferente: "",
     _valor: "", Referencia: modeProp === "novo" ? "" : (initialChamado?.Referencia || initialChamado?.referencia || ""),
     Tamanho: modeProp === "novo" ? "" : (initialChamado?.Tamanho || initialChamado?.tamanho || ""),
@@ -168,13 +170,15 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
           Loja: String(c.loja ?? ""),
           Tipo: c.tipo || "Franquia",
           NF: String(c.nf ?? ""),
+          NFVenda: String(c.nf_venda ?? c.NFVenda ?? c["NF Venda"] ?? ""),
           "Dt Emissão": c.dt_emissao || "",
           CD: c.cd || "",
-          "Situação ": c.situacao || (tabela === "recall" ? "" : "Aguardando monitoramento"),
+          "Situação ": c.situacao || (tabela === "recall" || tabela === "gato" ? "" : "Aguardando monitoramento"),
           "Dt Abertura": c.dt_abertura || "",
           "Dt Finalização": c.dt_finalizacao || "",
           "Dt Pagamento": c.dt_pagamento || "",
-          "Status Chamado": c.status_chamado || (tabela === "recall" ? "Aprovado" : "Pendente Monitoramento"),
+          "Status Pagamento": c.status_pagamento || (c.dt_pagamento ? "Pago" : "Não Pago"),
+          "Status Chamado": c.status_chamado || (tabela === "recall" ? "Aprovado" : (tabela === "gato" ? "Em Aberto" : "Pendente Monitoramento")),
           Motivo: c.motivo || "",
           Transportadora: c.transportadora || "",
           Conferente: c.conferente || "",
@@ -364,7 +368,7 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
       const etapasOk = (etapas || []).some((e) => (e.nome_tarefa || "").trim() !== "");
       if (!etapasOk) return "Inclua ao menos uma Etapa (aba Etapas)";
     }
-    if (tabela !== "recall") {
+    if (tabela !== "recall" && tabela !== "gato") {
       if (precisaTranspConf && (!form.Transportadora || !form.Conferente))
         return "Preencha Transportadora e Conferente antes de salvar (obrigatórios para " + statusChamado + ").";
       if (precisaMotivo && !form.Motivo) return "Preencha o Motivo antes de salvar (obrigatório para Aprovado).";
@@ -399,17 +403,31 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
     const payload = {
       chamado: {
         Chamado: form.Chamado, Loja: form.Loja, Parceiro: lojaInfo?.parceiro || (form.Loja ? getParceiroByLoja(form.Loja) : "") || null, Tipo: form.Tipo, NF: form.NF,
+        NFVenda: tabela === "gato" ? (form.NFVenda || "") : undefined,
         "Dt Emissão": form["Dt Emissão"], " Valor ": form._valor,
         CD: form.CD, "Situação ": form["Situação "], "Dt Abertura": form["Dt Abertura"],
         "Dt Finalização": form["Dt Finalização"], "Dt Pagamento": form["Dt Pagamento"],
-        "SLA por chamado (60dias)": slaCalc, "Status Pagamento": statusPagamento,
+        "SLA por chamado (60dias)": slaCalc,
+        "Status Pagamento": tabela === "gato" ? (form["Status Pagamento"] || statusPagamento) : statusPagamento,
         "Status Chamado": form["Status Chamado"], Motivo: form.Motivo,
         Transportadora: form.Transportadora, Conferente: form.Conferente,
         Periodo: primeiroDiaMesISO(form["Dt Abertura"]),
         GLPI: form.GLPI,
+        "Dt Fat": tabela === "gato" ? (form["Dt Fat"] || "") : undefined,
+        "Dt Programação Pagamento": tabela === "gato" ? (form["Dt Programação Pagamento"] || "") : undefined,
+        codigo_postagem: tabela === "gato" ? (form.codigo_postagem || "") : undefined,
+        etiqueta_original: tabela === "gato" ? (form.etiqueta_original || "Não") : undefined,
       },
       referencias: tabela === "recall"
         ? (form.Referencia?.trim() ? [{ referencia: form.Referencia.trim() }] : [])
+        : tabela === "gato"
+        ? (form.Referencia?.trim() || form.Tamanho?.trim()
+            ? [{
+                referencia: form.Referencia?.trim() || "",
+                tamanho: form.Tamanho?.trim() || "",
+                quantidade: refs[0]?.quantidade || "1",
+              }]
+            : [])
         : refs.map((r) => ({
           referencia: r.referencia, cor: r.cor, descricao: r.descricao,
           fornecedor: r.fornecedor, tamanho: r.tamanho, quantidade: r.quantidade,
@@ -422,15 +440,17 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
     };
     try {
       const isEdit = mode === "editar" && chamadoId;
+      let res: any;
       if (isEdit) {
-        await updateFn({ data: { id: chamadoId!, ...payload, tabela: (tabela === "recall" ? "recall" : (tabela === "gato" ? "gato" : "faltas")) } });
+        res = await updateFn({ data: { id: chamadoId!, ...payload, tabela: (tabela === "recall" ? "recall" : (tabela === "gato" ? "gato" : "faltas")) } });
       } else {
-        const res: any = await createFn({ data: { ...payload, tabela: (tabela === "recall" ? "recall" : (tabela === "gato" ? "gato" : "faltas")) } });
+        res = await createFn({ data: { ...payload, tabela: (tabela === "recall" ? "recall" : (tabela === "gato" ? "gato" : "faltas")) } });
         if (res?.id) { setChamadoId(res.id); setMode("editar"); }
       }
       const msg = successMsg || (isEdit ? "Chamado salvo" : "Chamado incluído");
       setFeedback({ type: "ok", msg });
       toast.success(msg);
+      if (res?.warning) toast.warning(res.warning);
       onSaved?.();
     } catch (e: any) {
       const msg = e?.message || "Erro ao salvar chamado";
@@ -451,12 +471,15 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
     setMode("novo");
     setChamadoId(undefined);
     setForm({
-      Chamado: "", GLPI: "", Loja: "", Tipo: "", NF: "",
-      "Dt Emissão": "", CD: "", "Situação ": tabela === "recall" ? "" : "Aguardando monitoramento",
+      Chamado: "", GLPI: "", Loja: "", Tipo: "", NF: "", NFVenda: "",
+      "Dt Emissão": "", CD: "", "Situação ": tabela === "recall" || tabela === "gato" ? "" : "Aguardando monitoramento",
       "Dt Abertura": "", "Dt Finalização": "", "Dt Pagamento": "",
-      "Status Chamado": tabela === "recall" ? "Aprovado" : "Pendente Monitoramento",
+      "Status Pagamento": "Não Pago",
+      "Status Chamado": tabela === "recall" ? "Aprovado" : (tabela === "gato" ? "Em Aberto" : "Pendente Monitoramento"),
       Motivo: "", Transportadora: "", Conferente: "",
-      _valor: "", Referencia: "",
+      _valor: "", Referencia: "", Tamanho: "",
+      "Dt Fat": "", "Dt Programação Pagamento": "",
+      codigo_postagem: "", etiqueta_original: "Não",
     });
     setRefs([]);
     setEtapas([]);
@@ -719,12 +742,15 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
                   if (onCancel) return onCancel();
                   if (!confirm("Cancelar a inclusão? Os dados preenchidos serão descartados.")) return;
                   setForm({
-                    Chamado: "", GLPI: "", Loja: "", Tipo: "", NF: "",
+                    Chamado: "", GLPI: "", Loja: "", Tipo: "", NF: "", NFVenda: "",
                     "Dt Emissão": "", CD: "", "Situação ": "",
                     "Dt Abertura": hojeISO(), "Dt Finalização": "", "Dt Pagamento": "",
-                    "Status Chamado": "",
+                    "Status Pagamento": "Não Pago",
+                    "Status Chamado": tabela === "gato" ? "Em Aberto" : "",
                     Motivo: "", Transportadora: "", Conferente: "",
-                    _valor: "", Referencia: "",
+                    _valor: "", Referencia: "", Tamanho: "",
+                    "Dt Fat": "", "Dt Programação Pagamento": "",
+                    codigo_postagem: "", etiqueta_original: "Não",
                   });
                   setRefs([]); setEtapas([]); setFeedback(null);
                   toast.info("Inclusão cancelada");
@@ -868,6 +894,18 @@ function CadastroTab({ form, setField, statusPagamento, sla, transp, confs, moti
           <Field label="Tipo *" className="w-full sm:w-auto flex-1 min-w-[130px] sm:max-w-[160px]"><select value={form.Tipo} onChange={(e) => setField("Tipo", e.target.value)} className={inputCls} required><option value="">— Selecionar —</option>{TIPO_OPCOES.map((o) => <option key={o}>{o}</option>)}</select></Field>
           <Field label="CD *" className="w-full sm:w-auto flex-1 min-w-[80px] sm:max-w-[110px]"><select value={form.CD} onChange={(e) => setField("CD", e.target.value)} className={inputCls} required><option value="">—</option>{CD_OPCOES.map((o) => <option key={o}>{o}</option>)}</select></Field>
           <Field label={isImportacaoNFRecall ? "NF *" : "NF"} className="w-full sm:w-auto flex-1 min-w-[120px] sm:max-w-[150px]"><input type="text" inputMode="numeric" value={form.NF} onChange={(e) => setField("NF", e.target.value.replace(/[^0-9]/g, "").slice(0, 15))} placeholder="Apenas números" className={inputCls} /></Field>
+          {tabela === "gato" && (
+            <Field label="NF Venda" className="w-full sm:w-auto flex-1 min-w-[120px] sm:max-w-[150px]">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={form.NFVenda || ""}
+                onChange={(e) => setField("NFVenda", e.target.value.replace(/[^0-9]/g, "").slice(0, 15))}
+                placeholder="Apenas números"
+                className={inputCls}
+              />
+            </Field>
+          )}
           <Field label={isImportacaoNFRecall ? "Data Emissão *" : "Data Emissão"} className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input type="date" value={form["Dt Emissão"]} onChange={(e) => setField("Dt Emissão", e.target.value)} className={inputCls} /></Field>
           <Field label={isImportacaoNFRecall ? "Valor *" : "Valor"} className="w-full sm:w-auto flex-1 min-w-[120px] sm:max-w-[150px]"><input type="number" step="0.01" value={form._valor} onChange={(e) => setField("_valor", e.target.value.slice(0, 14))} className={inputCls} /></Field>
                     {tabela === "gato" && (

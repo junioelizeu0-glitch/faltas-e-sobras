@@ -483,6 +483,119 @@ export const deleteMultipleEtapasCatalogo = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true, count };
   });
+// Helpers compartilhados para montagem e persistência segura de chamados
+const nullIfEmpty = (v: any) => {
+  if (v === undefined || v === null) return null;
+  const s = String(v).trim();
+  return s === "" ? null : s;
+};
+const numOrNull = (v: any) => {
+  const s = nullIfEmpty(v);
+  if (!s) return null;
+  const n = Number(String(s).replace(",", "."));
+  return isNaN(n) ? null : n;
+};
+const dateOrNull = (v: any) => {
+  const s = nullIfEmpty(v);
+  if (!s) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  const d = new Date(s);
+  if (isNaN(d.getTime())) return null;
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * Monta o registro para inserção/atualização conforme a tabela alvo,
+ * evitando enviar colunas inexistentes em `chamados_gato` (ex.: conferente, transportadora, motivo).
+ */
+function buildChamadoDbRow(tabela: "faltas" | "recall" | "gato" | undefined, c: any): Record<string, any> {
+  const parceiro = nullIfEmpty(c.Parceiro || c.parceiro) || (c.Loja ? getParceiroByLoja(c.Loja) : null);
+
+  if (tabela === "gato") {
+    return {
+      chamado: nullIfEmpty(c.Chamado),
+      loja: nullIfEmpty(c.Loja),
+      parceiro,
+      tipo: nullIfEmpty(c.Tipo),
+      nf: nullIfEmpty(c.NF),
+      nf_venda: nullIfEmpty(c.NFVenda || c.nf_venda || c["NF Venda"]),
+      dt_emissao: dateOrNull(c["Dt Emissão"] || c.dt_emissao),
+      valor: numOrNull(c[" Valor "] ?? c.valor),
+      dt_fat: dateOrNull(c["Dt Fat"] || c.dt_fat),
+      cd: nullIfEmpty(c.CD),
+      situacao: nullIfEmpty(c["Situação "] ?? c.situacao),
+      dt_abertura: dateOrNull(c["Dt Abertura"] ?? c.dt_abertura),
+      dt_finalizacao: dateOrNull(c["Dt Finalização"] ?? c.dt_finalizacao),
+      dt_programacao_pagamento: dateOrNull(c["Dt Programação Pagamento"] ?? c.dt_programacao_pagamento),
+      dt_pagamento: dateOrNull(c["Dt Pagamento"] ?? c.dt_pagamento),
+      sla_status: nullIfEmpty(c["SLA por chamado (60dias)"] ?? c.sla_status),
+      status_pagamento: nullIfEmpty(c["Status Pagamento"] ?? c.status_pagamento),
+      status_chamado: nullIfEmpty(c["Status Chamado"] ?? c.status_chamado),
+      codigo_postagem: nullIfEmpty(c.codigo_postagem ?? c["Código"]),
+      etiqueta_original: nullIfEmpty(c.etiqueta_original ?? c["Etiqueta original"]),
+      periodo: dateOrNull(c.Periodo ?? c.periodo),
+    };
+  }
+
+  const row: Record<string, any> = {
+    chamado: nullIfEmpty(c.Chamado),
+    loja: nullIfEmpty(c.Loja),
+    tipo: nullIfEmpty(c.Tipo),
+    nf: nullIfEmpty(c.NF),
+    dt_emissao: dateOrNull(c["Dt Emissão"]),
+    valor: numOrNull(c[" Valor "]),
+    cd: nullIfEmpty(c.CD),
+    situacao: nullIfEmpty(c["Situação "]),
+    dt_abertura: dateOrNull(c["Dt Abertura"]),
+    dt_finalizacao: dateOrNull(c["Dt Finalização"]),
+    dt_pagamento: dateOrNull(c["Dt Pagamento"]),
+    sla_status: nullIfEmpty(c["SLA por chamado (60dias)"]),
+    status_pagamento: nullIfEmpty(c["Status Pagamento"]),
+    status_chamado: nullIfEmpty(c["Status Chamado"]),
+    motivo: nullIfEmpty(c.Motivo),
+    transportadora: nullIfEmpty(c.Transportadora),
+    conferente: nullIfEmpty(c.conferente || c.Conferente),
+    periodo: dateOrNull(c.Periodo),
+    parceiro,
+  };
+
+  if (tabela === "recall") {
+    row.glpi = nullIfEmpty(c.GLPI || c.glpi);
+  }
+
+  return row;
+}
+
+/**
+ * Executa insert/update removendo colunas opcionalmente ausentes no schema cache (PGRST204)
+ * para não bloquear o salvamento caso alguma migration opcional ainda não tenha sido aplicada.
+ */
+async function executeWithMissingColumnFallback<T>(
+  initialRow: Record<string, any>,
+  runQuery: (payload: Record<string, any>) => Promise<{ data: T | null; error: any }>,
+): Promise<{ data: T | null; error: any; strippedColumns: string[] }> {
+  const row = { ...initialRow };
+  const strippedColumns: string[] = [];
+  let res = await runQuery(row);
+
+  for (let attempt = 0; attempt < 8 && res.error; attempt++) {
+    const msg = String(res.error.message || "");
+    const match = /Could not find the '([^']+)' column/i.exec(msg);
+    let colToDrop = match?.[1];
+
+    if (!colToDrop && msg.includes("glpi") && "glpi" in row) colToDrop = "glpi";
+    else if (!colToDrop && (msg.includes("parceiro") || res.error.code === "PGRST204") && "parceiro" in row) colToDrop = "parceiro";
+
+    if (!colToDrop || !(colToDrop in row)) break;
+    strippedColumns.push(colToDrop);
+    delete row[colToDrop];
+    res = await runQuery(row);
+  }
+
+  return { data: res.data, error: res.error, strippedColumns };
+}
+
 // ===== Chamado completo =====
 export const createChamadoCompleto = createServerFn({ method: "POST" })
   .validator((data: {
@@ -501,52 +614,7 @@ export const createChamadoCompleto = createServerFn({ method: "POST" })
     const tblEtapas = data.tabela === "recall" ? "chamados_recall_etapas" : (data.tabela === "gato" ? "chamados_gato_etapas" : "chamados_etapas");
 
     const c = data.chamado;
-    const nullIfEmpty = (v: any) => {
-      if (v === undefined || v === null) return null;
-      const s = String(v).trim();
-      return s === "" ? null : s;
-    };
-    const numOrNull = (v: any) => {
-      const s = nullIfEmpty(v);
-      if (!s) return null;
-      const n = Number(String(s).replace(",", "."));
-      return isNaN(n) ? null : n;
-    };
-    const dateOrNull = (v: any) => {
-      const s = nullIfEmpty(v);
-      if (!s) return null;
-      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-      if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-      const d = new Date(s);
-      if (isNaN(d.getTime())) return null;
-      return d.toISOString().slice(0, 10);
-    };
-
-    const chamadoRow: any = {
-      chamado: nullIfEmpty(c.Chamado),
-      loja: nullIfEmpty(c.Loja),
-      tipo: nullIfEmpty(c.Tipo),
-      nf: nullIfEmpty(c.NF),
-      dt_emissao: dateOrNull(c["Dt Emissão"]),
-      valor: numOrNull(c[" Valor "]),
-      cd: nullIfEmpty(c.CD),
-      situacao: nullIfEmpty(c["Situação "]),
-      dt_abertura: dateOrNull(c["Dt Abertura"]),
-      dt_finalizacao: dateOrNull(c["Dt Finalização"]),
-      dt_pagamento: dateOrNull(c["Dt Pagamento"]),
-      sla_status: nullIfEmpty(c["SLA por chamado (60dias)"]),
-      status_pagamento: nullIfEmpty(c["Status Pagamento"]),
-      status_chamado: nullIfEmpty(c["Status Chamado"]),
-      motivo: nullIfEmpty(c.Motivo),
-      transportadora: nullIfEmpty(c.Transportadora),
-      conferente: nullIfEmpty(c.conferente || c.Conferente),
-      periodo: dateOrNull(c.Periodo),
-      parceiro: nullIfEmpty(c.Parceiro || c.parceiro) || (c.Loja ? getParceiroByLoja(c.Loja) : null),
-    };
-
-    if (data.tabela === "recall") {
-      chamadoRow.glpi = nullIfEmpty(c.GLPI || c.glpi);
-    }
+    const chamadoRow = buildChamadoDbRow(data.tabela, c);
 
     // Regra: número do chamado não pode duplicar
     if (chamadoRow.chamado) {
@@ -555,26 +623,17 @@ export const createChamadoCompleto = createServerFn({ method: "POST" })
       if (dup) throw new Error(`Já existe um chamado com o número ${chamadoRow.chamado}.`);
     }
 
-    let { data: inserted, error: e1 } = await supabase
-      .from(tblMain)
-      .insert(chamadoRow)
-      .select()
-      .single();
-    if (e1 && (e1.message?.includes("glpi") || e1.message?.includes("parceiro") || e1.code === "PGRST204")) {
-      const rowCleaned = { ...chamadoRow };
-      if (e1.message?.includes("glpi")) delete rowCleaned.glpi;
-      if (e1.message?.includes("parceiro") || e1.code === "PGRST204") delete rowCleaned.parceiro;
-      const res = await supabase.from(tblMain).insert(rowCleaned).select().single();
-      inserted = res.data;
-      e1 = res.error;
-    }
+    const { data: inserted, error: e1, strippedColumns } = await executeWithMissingColumnFallback(
+      chamadoRow,
+      async (payload) => await supabase.from(tblMain).insert(payload).select().single(),
+    );
     if (e1) {
       const msg = e1.message.includes("does not exist")
-        ? `A tabela '${tblMain}' não existe no Supabase. Por favor, rode o script SQL '20260825133500_create_chamados_recall.sql' no Supabase.`
+        ? `A tabela '${tblMain}' não existe no Supabase. Por favor, rode o script SQL de criação da tabela no Supabase.`
         : e1.message;
       throw new Error(msg);
     }
-    const chamado_id = inserted.id;
+    const chamado_id = (inserted as any).id;
     if (data.tabela !== "recall" && data.tabela !== "gato") {
       await upsertConferenteCD(supabase, chamadoRow.conferente, chamadoRow.cd);
       await upsertTransportadora(supabase, chamadoRow.transportadora);
@@ -624,8 +683,8 @@ export const createChamadoCompleto = createServerFn({ method: "POST" })
       };
     });
 
-    // Se não veio nenhuma etapa, cria "Aguardando Monitoramento" default
-    if (etapas.length === 0) {
+    // Se não veio nenhuma etapa, cria "Aguardando Monitoramento" default (não aplicável ao módulo Gato)
+    if (etapas.length === 0 && data.tabela !== "gato") {
       const { data: t } = await supabase
         .from("tarefas_catalogo")
         .select("*")
@@ -651,8 +710,8 @@ export const createChamadoCompleto = createServerFn({ method: "POST" })
       if (e3) throw new Error("Erro nas etapas: " + e3.message);
     }
 
-    // Sync com planilha (fire-and-forget, apenas faltas por enquanto)
-    if (data.tabela !== "recall") {
+    // Sync com planilha (fire-and-forget, apenas faltas)
+    if (data.tabela !== "recall" && data.tabela !== "gato") {
       try {
         const { syncToAppsScript, buildChamadoRow } = await import("@/lib/apps-script.server");
         await syncToAppsScript({
@@ -664,7 +723,12 @@ export const createChamadoCompleto = createServerFn({ method: "POST" })
       } catch (e) { console.error("[sync] insert:", e); }
     }
 
-    return { ok: true, id: chamado_id };
+    const warning =
+      data.tabela === "gato" && strippedColumns.includes("nf_venda") && chamadoRow.nf_venda
+        ? "Chamado salvo, mas a coluna 'nf_venda' ainda não existe no Supabase. Execute a migration SQL para persistir NF Venda."
+        : undefined;
+
+    return { ok: true, id: chamado_id, warning };
   });
 
 // ===== Ler chamado completo =====
@@ -756,52 +820,7 @@ export const updateChamadoCompleto = createServerFn({ method: "POST" })
     const tblEtapas = data.tabela === "recall" ? "chamados_recall_etapas" : (data.tabela === "gato" ? "chamados_gato_etapas" : "chamados_etapas");
 
     const c = data.chamado;
-    const nullIfEmpty = (v: any) => {
-      if (v === undefined || v === null) return null;
-      const s = String(v).trim();
-      return s === "" ? null : s;
-    };
-    const numOrNull = (v: any) => {
-      const s = nullIfEmpty(v);
-      if (!s) return null;
-      const n = Number(String(s).replace(",", "."));
-      return isNaN(n) ? null : n;
-    };
-    const dateOrNull = (v: any) => {
-      const s = nullIfEmpty(v);
-      if (!s) return null;
-      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-      if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-      const d = new Date(s);
-      if (isNaN(d.getTime())) return null;
-      return d.toISOString().slice(0, 10);
-    };
-
-    const row: any = {
-      chamado: nullIfEmpty(c.Chamado),
-      loja: nullIfEmpty(c.Loja),
-      tipo: nullIfEmpty(c.Tipo),
-      nf: nullIfEmpty(c.NF),
-      dt_emissao: dateOrNull(c["Dt Emissão"]),
-      valor: numOrNull(c[" Valor "]),
-      cd: nullIfEmpty(c.CD),
-      situacao: nullIfEmpty(c["Situação "]),
-      dt_abertura: dateOrNull(c["Dt Abertura"]),
-      dt_finalizacao: dateOrNull(c["Dt Finalização"]),
-      dt_pagamento: dateOrNull(c["Dt Pagamento"]),
-      sla_status: nullIfEmpty(c["SLA por chamado (60dias)"]),
-      status_pagamento: nullIfEmpty(c["Status Pagamento"]),
-      status_chamado: nullIfEmpty(c["Status Chamado"]),
-      motivo: nullIfEmpty(c.Motivo),
-      transportadora: nullIfEmpty(c.Transportadora),
-      conferente: nullIfEmpty(c.Conferente),
-      periodo: dateOrNull(c.Periodo),
-      parceiro: nullIfEmpty(c.Parceiro || c.parceiro) || (c.Loja ? getParceiroByLoja(c.Loja) : null),
-    };
-
-    if (data.tabela === "recall") {
-      row.glpi = nullIfEmpty(c.GLPI || c.glpi);
-    }
+    const row = buildChamadoDbRow(data.tabela, c);
 
     // Regra: número do chamado não pode duplicar (exceto o próprio)
     if (row.chamado) {
@@ -809,14 +828,10 @@ export const updateChamadoCompleto = createServerFn({ method: "POST" })
         .from(tblMain).select("id").eq("chamado", row.chamado).neq("id", data.id).limit(1).maybeSingle();
       if (dup) throw new Error(`Já existe outro chamado com o número ${row.chamado}.`);
     }
-    let { error: eu } = await supabase.from(tblMain).update(row).eq("id", data.id);
-    if (eu && (eu.message?.includes("glpi") || eu.message?.includes("parceiro") || eu.code === "PGRST204")) {
-      const rowCleaned = { ...row };
-      if (eu.message?.includes("glpi")) delete rowCleaned.glpi;
-      if (eu.message?.includes("parceiro") || eu.code === "PGRST204") delete rowCleaned.parceiro;
-      const res = await supabase.from(tblMain).update(rowCleaned).eq("id", data.id);
-      eu = res.error;
-    }
+    const { error: eu, strippedColumns } = await executeWithMissingColumnFallback(
+      row,
+      async (payload) => await supabase.from(tblMain).update(payload).eq("id", data.id),
+    );
     if (eu) throw new Error(eu.message);
     if (data.tabela !== "recall" && data.tabela !== "gato") {
       await upsertConferenteCD(supabase, row.conferente, row.cd);
@@ -872,8 +887,8 @@ export const updateChamadoCompleto = createServerFn({ method: "POST" })
       const { error } = await supabase.from(tblEtapas).insert(etapas);
       if (error) throw new Error("Erro nas etapas: " + error.message);
     }
-    // Sync com planilha (fire-and-forget, apenas faltas por enquanto)
-    if (data.tabela !== "recall") {
+    // Sync com planilha (fire-and-forget, apenas faltas)
+    if (data.tabela !== "recall" && data.tabela !== "gato") {
       try {
         const { syncToAppsScript, buildChamadoRow } = await import("@/lib/apps-script.server");
         await syncToAppsScript({
@@ -885,7 +900,12 @@ export const updateChamadoCompleto = createServerFn({ method: "POST" })
       } catch (e) { console.error("[sync] update:", e); }
     }
 
-    return { ok: true, id: data.id };
+    const warning =
+      data.tabela === "gato" && strippedColumns.includes("nf_venda") && row.nf_venda
+        ? "Chamado atualizado, mas a coluna 'nf_venda' ainda não existe no Supabase. Execute a migration SQL para persistir NF Venda."
+        : undefined;
+
+    return { ok: true, id: data.id, warning };
   });
 
 // ===== Excluir chamado(s) =====
@@ -914,7 +934,7 @@ export const deleteChamado = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
 
     // Sync com planilha (apenas se for faltas)
-    if (data.tabela !== "recall") {
+    if (data.tabela !== "recall" && data.tabela !== "gato") {
       try {
         const { syncToAppsScript } = await import("@/lib/apps-script.server");
         await syncToAppsScript({ action: "delete", ids: chamadoNums });
