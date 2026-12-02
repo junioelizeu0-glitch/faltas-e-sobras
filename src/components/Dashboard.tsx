@@ -24,6 +24,7 @@ import CadastroTarefas from '@/components/CadastroTarefas';
 import CadastroEtapas from '@/components/CadastroEtapas';
 import CadastroSimples from '@/components/CadastroSimples';
 import CadastroLojas from '@/components/CadastroLojas';
+import CadastroCDs from '@/components/CadastroCDs';
 import AuditLogViewer from '@/components/AuditLogViewer';
 import AIliana from '@/components/AIliana';
 import {
@@ -2785,6 +2786,11 @@ export default function Dashboard() {
         {selectedSubmenu === 'cad_lojas' && (
           <ErrorBoundary fallbackTitle="Erro ao carregar Cadastro de Lojas">
             <CadastroLojas />
+          </ErrorBoundary>
+        )}
+        {selectedSubmenu === 'cad_cds' && (
+          <ErrorBoundary fallbackTitle="Erro ao carregar Cadastro de CDs">
+            <CadastroCDs />
           </ErrorBoundary>
         )}
         {selectedSubmenu === 'cad_tarefas' && (

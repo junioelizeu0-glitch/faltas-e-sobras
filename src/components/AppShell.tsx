@@ -25,6 +25,7 @@ import {
   Home,
   RefreshCcw,
   Sliders,
+  Warehouse,
 } from "lucide-react";
 import SessionGuard from "@/components/SessionGuard";
 
@@ -94,6 +95,7 @@ const groups = [
     icon: Sliders,
     keys: [
       "cad_lojas",
+      "cad_cds",
       "cad_produtos",
       "cad_tarefas",
       "cad_etapas",
@@ -103,6 +105,7 @@ const groups = [
     ],
     items: [
       { key: "cad_lojas", label: "Lojas", icon: Store },
+      { key: "cad_cds", label: "CDs", icon: Warehouse },
       { key: "cad_produtos", label: "Produtos", icon: Package },
       { key: "cad_tarefas", label: "Situações", icon: ListChecks },
       { key: "cad_etapas", label: "Etapas do fluxo", icon: Layers },

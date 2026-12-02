@@ -268,3 +268,117 @@ export const deleteMotivo = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+// ---- CDS ----
+export type CD = {
+  id: string;
+  nome: string;
+  cnpj: string | null;
+  endereco: string | null;
+};
+
+const isCdsTableMissing = (err: any) =>
+  Boolean(
+    err &&
+      (err.code === "PGRST205" ||
+        err.code === "42P01" ||
+        String(err.message || "").includes("cds") ||
+        String(err.message || "").includes("schema cache")),
+  );
+
+async function getDistinctExistingCDs(supabase: any): Promise<string[]> {
+  const set = new Set<string>(["ES", "PB", "TO"]);
+  try {
+    const [f, r, g, c] = await Promise.all([
+      supabase.from("chamados_faltas").select("cd"),
+      supabase.from("chamados_recall").select("cd"),
+      supabase.from("chamados_gato").select("cd"),
+      supabase.from("conferentes").select("cd"),
+    ]);
+    for (const res of [f, r, g, c]) {
+      for (const row of res?.data || []) {
+        const val = String(row?.cd || "").trim().toUpperCase();
+        if (val) set.add(val);
+      }
+    }
+  } catch { /* fallback apenas nos padrões ES, PB, TO */ }
+  return Array.from(set).sort();
+}
+
+export const listCDs = createServerFn({ method: "GET" }).handler(async () => {
+  const { requireUnlockedSession: _r } = await import("@/lib/gate.server"); await _r();
+  const supabase = (await import("@/integrations/supabase/server-client")).getServerSupabase();
+
+  const { data, error } = await supabase.from("cds" as any).select("id, nome, cnpj, endereco").order("nome");
+  if (isCdsTableMissing(error)) {
+    const defaults = await getDistinctExistingCDs(supabase);
+    return {
+      rows: defaults.map((nome) => ({ id: `default-${nome}`, nome, cnpj: null, endereco: null })) as CD[],
+      tableMissing: true,
+    };
+  }
+  if (error) throw new Error(error.message);
+
+  // Se a tabela existir mas ainda estiver vazia, popula automaticamente com os CDs existentes
+  if (!data || data.length === 0) {
+    const defaults = await getDistinctExistingCDs(supabase);
+    const seedRows = defaults.map((nome) => ({ nome }));
+    await (supabase.from("cds" as any) as any).upsert(seedRows, { onConflict: "nome", ignoreDuplicates: true });
+    const { data: seeded, error: eSeed } = await supabase.from("cds" as any).select("id, nome, cnpj, endereco").order("nome");
+    if (eSeed) throw new Error(eSeed.message);
+    return { rows: (seeded || []) as CD[], tableMissing: false };
+  }
+
+  return { rows: (data || []) as CD[], tableMissing: false };
+});
+
+export const upsertCD = createServerFn({ method: "POST" })
+  .validator((d: { id?: string; nome: string; cnpj?: string | null; endereco?: string | null }) => d)
+  .handler(async ({ data }) => {
+    const { requireUnlockedSession: _r } = await import("@/lib/gate.server"); await _r();
+    const supabase = (await import("@/integrations/supabase/server-client")).getServerSupabase();
+    const nome = String(data.nome || "").trim().toUpperCase();
+    if (!nome) throw new Error("A sigla/nome do CD é obrigatória.");
+    const cnpj = data.cnpj ? String(data.cnpj).trim() : null;
+    const endereco = data.endereco ? String(data.endereco).trim() : null;
+    const row = { nome, cnpj: cnpj || null, endereco: endereco || null };
+
+    if (data.id && !String(data.id).startsWith("default-")) {
+      const { error } = await (supabase.from("cds" as any) as any).update(row).eq("id", data.id);
+      if (isCdsTableMissing(error)) {
+        throw new Error("A tabela 'public.cds' ainda não foi criada no Supabase. Execute o script SQL exibido no topo da tela.");
+      }
+      if (error) throw new Error(error.message);
+      return { ok: true, id: data.id };
+    }
+
+    const { data: existing } = await (supabase.from("cds" as any) as any).select("id").ilike("nome", nome).limit(1).maybeSingle();
+    if (existing?.id) {
+      const { error } = await (supabase.from("cds" as any) as any).update(row).eq("id", existing.id);
+      if (error) throw new Error(error.message);
+      return { ok: true, id: existing.id };
+    }
+
+    const { data: ins, error } = await (supabase.from("cds" as any) as any).insert(row).select().single();
+    if (isCdsTableMissing(error)) {
+      throw new Error("A tabela 'public.cds' ainda não foi criada no Supabase. Execute o script SQL exibido no topo da tela.");
+    }
+    if (error) throw new Error(error.message);
+    return { ok: true, id: ins.id };
+  });
+
+export const deleteCD = createServerFn({ method: "POST" })
+  .validator((d: { id: string }) => d)
+  .handler(async ({ data }) => {
+    const { requireUnlockedSession: _r } = await import("@/lib/gate.server"); await _r();
+    if (!data.id || String(data.id).startsWith("default-")) {
+      throw new Error("Execute primeiro o SQL de criação da tabela 'public.cds' para editar ou remover registros.");
+    }
+    const supabase = (await import("@/integrations/supabase/server-client")).getServerSupabase();
+    const { error } = await supabase.from("cds" as any).delete().eq("id", data.id);
+    if (isCdsTableMissing(error)) {
+      throw new Error("A tabela 'public.cds' ainda não foi criada no Supabase.");
+    }
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+

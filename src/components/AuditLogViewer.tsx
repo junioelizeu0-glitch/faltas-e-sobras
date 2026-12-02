@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Loader2, RefreshCcw, Search } from "lucide-react";
 import { listAuditLog } from "@/lib/audit.functions";
 
-const TABLES = ["", "chamados_faltas", "chamados_etapas", "chamados_referencias", "chamados_recall", "chamados_recall_etapas", "chamados_recall_referencias", "chamados_gato", "chamados_gato_etapas", "chamados_gato_referencias", "lojas", "transportadoras", "conferentes", "motivos", "tarefas_catalogo"];
+const TABLES = ["", "chamados_faltas", "chamados_etapas", "chamados_referencias", "chamados_recall", "chamados_recall_etapas", "chamados_recall_referencias", "chamados_gato", "chamados_gato_etapas", "chamados_gato_referencias", "lojas", "cds", "transportadoras", "conferentes", "motivos", "tarefas_catalogo"];
 const ACTIONS = ["", "INSERT", "UPDATE", "DELETE"];
 
 const TABLE_LABELS: Record<string, string> = {
@@ -17,6 +17,7 @@ const TABLE_LABELS: Record<string, string> = {
   chamados_gato_etapas: "Etapa do chamado (Gato)",
   chamados_gato_referencias: "Referência do chamado (Gato)",
   lojas: "Loja",
+  cds: "CD",
   transportadoras: "Transportadora",
   conferentes: "Conferente",
   motivos: "Motivo",
@@ -56,6 +57,7 @@ const FIELD_LABELS: Record<string, string> = {
   fornecedor: "Fornecedor",
   razao_social: "Razão Social",
   cnpj: "CNPJ",
+  endereco: "Endereço",
   numero: "Número",
   banco: "Banco",
   agencia: "Agência",
