@@ -15,6 +15,7 @@ import {
   upsertTransportadora, deleteTransportadora,
   upsertConferente, deleteConferente,
   upsertMotivo, deleteMotivo,
+  listCDs,
 } from "@/lib/cadastros.functions";
 import { getLojaByNumero, getParceiroByLoja, type Loja } from "@/lib/lojas.functions";
 import { diasUteisEntre, parseISO, calcDataPrevista } from "@/lib/business-days";
@@ -84,6 +85,7 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
   const listTFn = useServerFn(listTransportadoras);
   const listCFn = useServerFn(listConferentes);
   const listMFn = useServerFn(listMotivos);
+  const listCDsFn = useServerFn(listCDs);
 
   const [tab, setTab] = useState<"cadastro" | "referencias" | "etapas">("cadastro");
   const [tarefas, setTarefas] = useState<Array<{ id: string; nome: string; dias_uteis: number }>>([]);
@@ -91,6 +93,7 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
   const [transp, setTransp] = useState<string[]>([]);
   const [confs, setConfs] = useState<string[]>([]);
   const [motivos, setMotivos] = useState<string[]>([]);
+  const [cds, setCds] = useState<string[]>(CD_OPCOES);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
   const [loading, setLoading] = useState(mode === "editar");
@@ -132,14 +135,20 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
     return Array.from(list);
   }, [tarefas, form]);
 
+  const cdOpcoes = useMemo(() => {
+    const list = new Set<string>(cds.length ? cds : CD_OPCOES);
+    if (form.CD && form.CD.trim()) list.add(form.CD.trim().toUpperCase());
+    return Array.from(list);
+  }, [cds, form.CD]);
+
   // Carrega listas + dados quando edita
   const loadListas = async () => {
     try {
       const tipoTarefas = tabela === "recall" ? "RECALL" : (tabela === "gato" ? "GATO" : (tabela === "sobras" ? "SOBRAS" : "FALTAS"));
-      const [ta, etCat, tr, cf, mo] = await Promise.all([
+      const [ta, etCat, tr, cf, mo, cdsRes] = await Promise.all([
         listTarefasFn({ data: { tipo: tipoTarefas } }),
         listEtapasCatalogoFn({ data: { tipo: tipoTarefas } }),
-        listTFn(), listCFn(), listMFn(),
+        listTFn(), listCFn(), listMFn(), listCDsFn(),
       ]);
       if (Array.isArray(ta)) setTarefas(ta.map((t) => ({ id: t.id, nome: t.nome, dias_uteis: t.dias_uteis })));
       if (Array.isArray(etCat)) {
@@ -149,6 +158,10 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
       if (Array.isArray(tr)) setTransp(tr.map((x) => x.nome));
       if (Array.isArray(cf)) setConfs(cf.map((x) => x.nome));
       if (Array.isArray(mo)) setMotivos(mo.map((x) => x.nome));
+      const cdsArr = (cdsRes as any)?.rows;
+      if (Array.isArray(cdsArr) && cdsArr.length > 0) {
+        setCds(cdsArr.map((x: any) => String(x.nome || "").trim().toUpperCase()).filter(Boolean));
+      }
     } catch (e) { /* silent */ }
   };
   useEffect(() => { loadListas(); }, [tabela]);
@@ -689,7 +702,7 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
               transp={transp} confs={confs} motivos={motivos} precisaTranspConf={precisaTranspConf} precisaMotivo={precisaMotivo}
               statusChamado={statusChamado} onManage={setManage}
               lojaInfo={lojaInfo} onEditLoja={() => setLojaOpen(true)} tabela={tabela}
-              situacaoOpcoes={situacaoOpcoes} statusOpcoes={statusOpcoes}
+              situacaoOpcoes={situacaoOpcoes} statusOpcoes={statusOpcoes} cdOpcoes={cdOpcoes}
             />
           )}
           {tabela !== "recall" && tabela !== "gato" && tab === "referencias" && (
@@ -793,7 +806,7 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
               )}
               {manage === "conf" && (
                 <CadastroSimples titulo="Conferentes" listFn={listConferentes} upsertFn={upsertConferente} deleteFn={deleteConferente}
-                  extraFields={[{ key: "cd", label: "CD", type: "select", options: ["ES", "PB", "TO"] }]} />
+                  extraFields={[{ key: "cd", label: "CD", type: "select", options: cdOpcoes }]} />
               )}
               {manage === "motivo" && (
                 <CadastroSimples titulo="Motivos" listFn={listMotivos} upsertFn={upsertMotivo} deleteFn={deleteMotivo} />
@@ -857,7 +870,7 @@ function Field({ label, children, className = "", style }: { label: string; chil
 }
 
 
-function CadastroTab({ form, setField, statusPagamento, sla, transp, confs, motivos, precisaTranspConf, precisaMotivo, statusChamado, onManage, lojaInfo, onEditLoja, tabela, situacaoOpcoes, statusOpcoes }: any) {
+function CadastroTab({ form, setField, statusPagamento, sla, transp, confs, motivos, precisaTranspConf, precisaMotivo, statusChamado, onManage, lojaInfo, onEditLoja, tabela, situacaoOpcoes, statusOpcoes, cdOpcoes }: any) {
   const ManageBtn = ({ onClick, title }: { onClick: () => void; title: string }) => (
     <button type="button" onClick={onClick} title={title}
       className="inline-flex items-center justify-center p-1 text-emerald-700 hover:text-emerald-900 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer">
@@ -895,7 +908,7 @@ function CadastroTab({ form, setField, statusPagamento, sla, transp, confs, moti
             />
           </Field>
           <Field label="Tipo *" className="w-full sm:w-auto flex-1 min-w-[130px] sm:max-w-[160px]"><select value={form.Tipo} onChange={(e) => setField("Tipo", e.target.value)} className={inputCls} required><option value="">— Selecionar —</option>{TIPO_OPCOES.map((o) => <option key={o}>{o}</option>)}</select></Field>
-          <Field label="CD *" className="w-full sm:w-auto flex-1 min-w-[80px] sm:max-w-[110px]"><select value={form.CD} onChange={(e) => setField("CD", e.target.value)} className={inputCls} required><option value="">—</option>{CD_OPCOES.map((o) => <option key={o}>{o}</option>)}</select></Field>
+          <Field label="CD *" className="w-full sm:w-auto flex-1 min-w-[80px] sm:max-w-[110px]"><select value={form.CD} onChange={(e) => setField("CD", e.target.value)} className={inputCls} required><option value="">—</option>{(cdOpcoes || CD_OPCOES).map((o: string) => <option key={o} value={o}>{o}</option>)}</select></Field>
           <Field label={isImportacaoNFRecall ? "NF *" : "NF"} className="w-full sm:w-auto flex-1 min-w-[120px] sm:max-w-[150px]"><input type="text" inputMode="numeric" value={form.NF} onChange={(e) => setField("NF", e.target.value.replace(/[^0-9]/g, "").slice(0, 15))} placeholder="Apenas números" className={inputCls} /></Field>
           <Field label={isImportacaoNFRecall ? "Data Emissão *" : "Data Emissão"} className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input type="date" value={form["Dt Emissão"]} onChange={(e) => setField("Dt Emissão", e.target.value)} className={inputCls} /></Field>
           {tabela === "gato" && (

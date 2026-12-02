@@ -31,6 +31,7 @@ import {
   listTransportadoras, upsertTransportadora, deleteTransportadora,
   listConferentes, upsertConferente, deleteConferente,
   listMotivos, upsertMotivo, deleteMotivo,
+  listCDs,
 } from '@/lib/cadastros.functions';
 import { listLojas } from '@/lib/lojas.functions';
 import { useServerFn } from '@tanstack/react-start';
@@ -2330,6 +2331,20 @@ export default function Dashboard() {
   }, [tabelaAtual, activeTab]);
   const charts = kpis?.charts;
 
+  const fetchCDs = useServerFn(listCDs);
+  const { data: cdsRes } = useQuery({
+    queryKey: ['dashboard-cds'],
+    queryFn: () => fetchCDs(),
+    staleTime: 60 * 1000,
+  });
+  const cdsOptions = useMemo(() => {
+    const arr = (cdsRes as any)?.rows;
+    if (Array.isArray(arr) && arr.length > 0) {
+      return arr.map((x: any) => String(x.nome || "").trim().toUpperCase()).filter(Boolean);
+    }
+    return ["ES", "PB", "TO"];
+  }, [cdsRes]);
+
   const fetchLojas = useServerFn(listLojas);
   const { data: lojasData } = useQuery({
     queryKey: ['dashboard-lojas'],
@@ -2811,7 +2826,7 @@ export default function Dashboard() {
         {selectedSubmenu === 'cad_conferentes' && (
           <ErrorBoundary fallbackTitle="Erro ao carregar Cadastro de Conferentes">
             <CadastroSimples titulo="Conferentes" nomeLabel="Conferente" listFn={listConferentes} upsertFn={upsertConferente} deleteFn={deleteConferente}
-              extraFields={[{ key: "cd", label: "CD", type: "select", options: ["ES", "PB", "TO"] }]} />
+              extraFields={[{ key: "cd", label: "CD", type: "select", options: cdsOptions }]} />
           </ErrorBoundary>
         )}
 
