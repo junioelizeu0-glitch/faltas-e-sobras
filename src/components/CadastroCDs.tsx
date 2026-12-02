@@ -13,6 +13,11 @@ CREATE TABLE IF NOT EXISTS public.cds (
   nome TEXT NOT NULL UNIQUE,
   cnpj TEXT,
   endereco TEXT,
+  bairro TEXT,
+  cep TEXT,
+  municipio TEXT,
+  uf TEXT,
+  inscricao_estadual TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -34,6 +39,46 @@ CREATE TRIGGER trg_audit_cds
 INSERT INTO public.cds (nome) VALUES ('ES'), ('PB'), ('TO')
 ON CONFLICT (nome) DO NOTHING;`;
 
+const ADD_COLUMNS_SQL = `-- Executar no SQL Editor do Supabase para adicionar os novos campos em public.cds
+ALTER TABLE public.cds
+  ADD COLUMN IF NOT EXISTS bairro TEXT,
+  ADD COLUMN IF NOT EXISTS cep TEXT,
+  ADD COLUMN IF NOT EXISTS municipio TEXT,
+  ADD COLUMN IF NOT EXISTS uf TEXT,
+  ADD COLUMN IF NOT EXISTS inscricao_estadual TEXT;
+
+UPDATE public.cds
+SET
+  endereco = COALESCE(NULLIF(TRIM(endereco), ''), 'R MANOEL CESAR DE MELO, S/N GALPAOCT'),
+  bairro = COALESCE(NULLIF(TRIM(bairro), ''), 'DISTRITO INDUSTRIAL DE ALHANDRA'),
+  cep = COALESCE(NULLIF(TRIM(cep), ''), '58.320-000'),
+  municipio = COALESCE(NULLIF(TRIM(municipio), ''), 'ALHANDRA'),
+  uf = COALESCE(NULLIF(TRIM(uf), ''), 'PB'),
+  inscricao_estadual = COALESCE(NULLIF(TRIM(inscricao_estadual), ''), '163885761')
+WHERE UPPER(TRIM(nome)) = 'PB';
+
+UPDATE public.cds
+SET
+  endereco = COALESCE(NULLIF(TRIM(endereco), ''), 'AVENIDA SETECENTOS, S/N QUADRA 12 - GALPAO 2 - MOD 01 - TIMS'),
+  bairro = COALESCE(NULLIF(TRIM(bairro), ''), 'TERMINAL INTERMODAL DA SERRA'),
+  cep = COALESCE(NULLIF(TRIM(cep), ''), '29.161-414'),
+  municipio = COALESCE(NULLIF(TRIM(municipio), ''), 'SERRA'),
+  uf = COALESCE(NULLIF(TRIM(uf), ''), 'ES'),
+  inscricao_estadual = COALESCE(NULLIF(TRIM(inscricao_estadual), ''), '83500162')
+WHERE UPPER(TRIM(nome)) = 'ES';`;
+
+const EMPTY_CD: CD = {
+  id: "",
+  nome: "",
+  cnpj: "",
+  endereco: "",
+  bairro: "",
+  cep: "",
+  municipio: "",
+  uf: "",
+  inscricao_estadual: "",
+};
+
 function formatCnpj(v: string) {
   const d = String(v || "").replace(/\D/g, "").slice(0, 14);
   return d
@@ -43,6 +88,13 @@ function formatCnpj(v: string) {
     .replace(/(\d{4})(\d)/, "$1-$2");
 }
 
+function formatCep(v: string) {
+  const d = String(v || "").replace(/\D/g, "").slice(0, 8);
+  if (d.length <= 2) return d;
+  if (d.length <= 5) return `${d.slice(0, 2)}.${d.slice(2)}`;
+  return `${d.slice(0, 2)}.${d.slice(2, 5)}-${d.slice(5)}`;
+}
+
 export default function CadastroCDs() {
   const list = useServerFn(listCDs);
   const up = useServerFn(upsertCD);
@@ -50,6 +102,7 @@ export default function CadastroCDs() {
 
   const [rows, setRows] = useState<CD[]>([]);
   const [tableMissing, setTableMissing] = useState(false);
+  const [columnsMissing, setColumnsMissing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busca, setBusca] = useState("");
@@ -65,6 +118,7 @@ export default function CadastroCDs() {
       const res: any = await list();
       setRows(res?.rows || []);
       setTableMissing(!!res?.tableMissing);
+      setColumnsMissing(!!res?.columnsMissing);
     } catch (e: any) {
       toast.error(e?.message || "Erro ao carregar CDs");
     } finally {
@@ -78,7 +132,8 @@ export default function CadastroCDs() {
     const q = busca.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter((r) =>
-      [r.nome, r.cnpj, r.endereco].some((v) => String(v ?? "").toLowerCase().includes(q)),
+      [r.nome, r.cnpj, r.endereco, r.bairro, r.cep, r.municipio, r.uf, r.inscricao_estadual]
+        .some((v) => String(v ?? "").toLowerCase().includes(q)),
     );
   }, [rows, busca]);
 
@@ -86,8 +141,10 @@ export default function CadastroCDs() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paginated = useMemo(() => filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE), [filtered, page]);
 
+  const activeSql = tableMissing ? CREATE_CDS_SQL : ADD_COLUMNS_SQL;
+
   const copySql = () => {
-    navigator.clipboard.writeText(CREATE_CDS_SQL);
+    navigator.clipboard.writeText(activeSql);
     setCopied(true);
     toast.success("SQL copiado para a área de transferência!");
     setTimeout(() => setCopied(false), 2000);
@@ -105,25 +162,26 @@ export default function CadastroCDs() {
       const resp = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${digits}`);
       if (!resp.ok) throw new Error("CNPJ não encontrado.");
       const j: any = await resp.json();
-      const partes = [
-        [j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(" "),
-        j.numero ? `nº ${j.numero}` : "",
-        j.complemento || "",
-        j.bairro || "",
-        [j.municipio, j.uf].filter(Boolean).join(" - "),
-        j.cep ? `CEP ${j.cep}` : "",
-      ].filter(Boolean);
-      const enderecoAuto = partes.join(", ");
+      const logradouro = [j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(" ");
+      const enderecoLinha = [
+        logradouro,
+        j.numero ? `, ${j.numero}` : "",
+        j.complemento ? ` - ${j.complemento}` : "",
+      ].join("").trim();
       setEditing((prev) =>
         prev
           ? {
               ...prev,
               cnpj: formatCnpj(digits),
-              endereco: enderecoAuto || prev.endereco || "",
+              endereco: enderecoLinha || prev.endereco || "",
+              bairro: j.bairro || prev.bairro || "",
+              cep: j.cep ? formatCep(String(j.cep)) : prev.cep || "",
+              municipio: j.municipio || prev.municipio || "",
+              uf: j.uf ? String(j.uf).toUpperCase() : prev.uf || "",
             }
           : prev,
       );
-      toast.success("Endereço preenchido pelo CNPJ");
+      toast.success("Dados de endereço preenchidos pelo CNPJ");
     } catch (e: any) {
       toast.error(e?.message || "Não foi possível consultar o CNPJ");
     } finally {
@@ -140,15 +198,21 @@ export default function CadastroCDs() {
     setErr(null);
     setSaving(true);
     try {
-      await up({
+      const res: any = await up({
         data: {
           id: editing.id || undefined,
           nome: editing.nome.trim().toUpperCase(),
           cnpj: editing.cnpj ? editing.cnpj.trim() : null,
           endereco: editing.endereco ? editing.endereco.trim() : null,
+          bairro: editing.bairro ? editing.bairro.trim() : null,
+          cep: editing.cep ? editing.cep.trim() : null,
+          municipio: editing.municipio ? editing.municipio.trim() : null,
+          uf: editing.uf ? editing.uf.trim().toUpperCase() : null,
+          inscricao_estadual: editing.inscricao_estadual ? editing.inscricao_estadual.trim() : null,
         },
       });
       toast.success("CD salvo com sucesso!");
+      if (res?.warning) toast.warning(res.warning);
       setEditing(null);
       await load();
     } catch (e: any) {
@@ -182,14 +246,14 @@ export default function CadastroCDs() {
             <div>
               <h1 className="text-xl font-bold text-slate-900 tracking-tight">Cadastro de CDs</h1>
               <p className="text-xs text-slate-500 mt-0.5">
-                Centros de Distribuição cadastrados com CNPJ e endereço. Total: {filtered.length} CDs
+                Centros de Distribuição com CNPJ, endereço completo e Inscrição Estadual. Total: {filtered.length} CDs
               </p>
             </div>
           </div>
           <button
             onClick={() => {
               setErr(null);
-              setEditing({ id: "", nome: "", cnpj: "", endereco: "" });
+              setEditing({ ...EMPTY_CD });
             }}
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl cursor-pointer shadow-xs transition-colors"
           >
@@ -198,22 +262,26 @@ export default function CadastroCDs() {
           </button>
         </header>
 
-        {tableMissing && (
+        {(tableMissing || columnsMissing) && (
           <div className="p-4 md:p-5 rounded-2xl bg-amber-50/90 border border-amber-200 text-amber-900 text-xs space-y-3 shadow-xs">
             <div className="flex items-start gap-2.5 font-bold text-amber-900 text-sm">
               <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
               <div>
                 <span>
-                  Tabela <code className="bg-amber-100/90 text-amber-950 px-1.5 py-0.5 rounded-md font-mono border border-amber-300/60">public.cds</code> ainda não foi criada no Supabase
+                  {tableMissing
+                    ? "Tabela public.cds ainda não foi criada no Supabase"
+                    : "Novas colunas de endereço e Inscrição Estadual pendentes em public.cds"}
                 </span>
                 <p className="text-xs font-normal text-amber-800 mt-1">
-                  Os CDs padrão (ES, PB, TO) já estão visíveis abaixo. Para salvar CNPJ e Endereço no banco de dados, execute o SQL abaixo no <strong>SQL Editor</strong> do Supabase:
+                  {tableMissing
+                    ? "Os CDs padrão (ES, PB, TO) já estão visíveis abaixo. Para salvar no banco de dados, execute o SQL abaixo no SQL Editor do Supabase:"
+                    : "Execute o SQL abaixo no SQL Editor do Supabase para ativar os campos Bairro / Distrito, CEP, Município, UF e Inscrição Estadual (já preenchendo PB e ES):"}
                 </p>
               </div>
             </div>
             <div className="relative mt-2">
               <pre className="bg-slate-900 text-slate-100 p-4 rounded-xl font-mono text-[11px] leading-relaxed overflow-x-auto border border-slate-800">
-{CREATE_CDS_SQL}
+{activeSql}
               </pre>
               <button
                 onClick={copySql}
@@ -230,7 +298,7 @@ export default function CadastroCDs() {
           <input
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar por CD, CNPJ ou endereço..."
+            placeholder="Buscar por CD, CNPJ, endereço, município, CEP ou IE..."
             className="w-full pl-3.5 pr-9 py-2 text-xs border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-medium shadow-xs"
           />
           <Search className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
@@ -246,34 +314,54 @@ export default function CadastroCDs() {
             <table className="min-w-full text-xs text-left border-collapse">
               <thead className="bg-slate-50/80 text-slate-500 font-semibold uppercase tracking-wider text-xs border-b border-slate-200">
                 <tr>
-                  <th className="px-5 py-3.5 w-[140px]">CD</th>
-                  <th className="px-5 py-3.5 w-[200px]">CNPJ</th>
-                  <th className="px-5 py-3.5">Endereço</th>
-                  <th className="px-5 py-3.5 text-right w-[110px]">Ações</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">CD</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">CNPJ</th>
+                  <th className="px-4 py-3.5">Endereço</th>
+                  <th className="px-4 py-3.5">Bairro / Distrito</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">CEP</th>
+                  <th className="px-4 py-3.5">Município</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">UF</th>
+                  <th className="px-4 py-3.5 whitespace-nowrap">Inscrição Estadual</th>
+                  <th className="px-4 py-3.5 text-right whitespace-nowrap">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
                 {paginated.map((r) => (
                   <tr
                     key={r.id}
-                    onClick={() => { setErr(null); setEditing({ ...r }); }}
+                    onClick={() => { setErr(null); setEditing({ ...EMPTY_CD, ...r }); }}
                     className="hover:bg-slate-50/50 transition-colors cursor-pointer"
                   >
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3.5 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                         {r.nome}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5 font-mono font-medium text-slate-700 whitespace-nowrap">
+                    <td className="px-4 py-3.5 font-mono font-medium text-slate-700 whitespace-nowrap">
                       {r.cnpj || "—"}
                     </td>
-                    <td className="px-5 py-3.5 text-slate-600 font-medium max-w-[460px] truncate" title={r.endereco || ""}>
+                    <td className="px-4 py-3.5 text-slate-700 font-medium max-w-[280px] truncate" title={r.endereco || ""}>
                       {r.endereco || "—"}
                     </td>
-                    <td className="px-5 py-3.5 text-right space-x-1 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                    <td className="px-4 py-3.5 text-slate-600 font-medium max-w-[200px] truncate" title={r.bairro || ""}>
+                      {r.bairro || "—"}
+                    </td>
+                    <td className="px-4 py-3.5 font-mono text-slate-600 whitespace-nowrap">
+                      {r.cep || "—"}
+                    </td>
+                    <td className="px-4 py-3.5 text-slate-600 font-medium whitespace-nowrap">
+                      {r.municipio || "—"}
+                    </td>
+                    <td className="px-4 py-3.5 font-bold text-slate-700 whitespace-nowrap">
+                      {r.uf || "—"}
+                    </td>
+                    <td className="px-4 py-3.5 font-mono text-slate-700 whitespace-nowrap">
+                      {r.inscricao_estadual || "—"}
+                    </td>
+                    <td className="px-4 py-3.5 text-right space-x-1 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <button
-                        onClick={() => { setErr(null); setEditing({ ...r }); }}
+                        onClick={() => { setErr(null); setEditing({ ...EMPTY_CD, ...r }); }}
                         title="Editar"
                         className="inline-flex items-center p-1.5 text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
                       >
@@ -291,7 +379,7 @@ export default function CadastroCDs() {
                 ))}
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="px-5 py-8 text-center text-slate-400">
+                    <td colSpan={9} className="px-5 py-8 text-center text-slate-400">
                       Nenhum CD encontrado.
                     </td>
                   </tr>
@@ -306,7 +394,7 @@ export default function CadastroCDs() {
 
       {editing && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden border border-slate-200">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden border border-slate-200">
             <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50">
               <h3 className="font-bold text-slate-900">
                 {editing.id && !editing.id.startsWith("default-") ? `Editar CD — ${editing.nome}` : editing.nome ? `Completar CD — ${editing.nome}` : "Novo CD"}
@@ -321,49 +409,103 @@ export default function CadastroCDs() {
                   {err}
                 </div>
               )}
-              <label className="block">
-                <span className="font-semibold text-slate-600">CD (Sigla) *</span>
-                <input
-                  autoFocus
-                  value={editing.nome}
-                  onChange={(e) => setEditing({ ...editing, nome: e.target.value.toUpperCase() })}
-                  placeholder="Ex.: ES, PB, TO"
-                  className="mt-1.5 w-full text-sm rounded-xl border border-slate-200 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white font-bold uppercase"
-                />
-              </label>
 
-              <div>
-                <span className="font-semibold text-slate-600 block">CNPJ</span>
-                <div className="mt-1.5 flex items-center gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+                <label className="sm:col-span-3 block">
+                  <span className="font-semibold text-slate-600">CD (Sigla) *</span>
                   <input
-                    value={editing.cnpj || ""}
-                    onChange={(e) => setEditing({ ...editing, cnpj: formatCnpj(e.target.value) })}
-                    placeholder="00.000.000/0000-00"
-                    className="flex-1 text-sm rounded-xl border border-slate-200 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white font-mono"
+                    autoFocus
+                    value={editing.nome}
+                    onChange={(e) => setEditing({ ...editing, nome: e.target.value.toUpperCase() })}
+                    placeholder="Ex.: ES"
+                    className="mt-1.5 w-full text-sm rounded-xl border border-slate-200 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white font-bold uppercase"
                   />
-                  <button
-                    type="button"
-                    onClick={buscarCnpj}
-                    disabled={lookupCnpj}
-                    title="Consultar endereço pelo CNPJ"
-                    className="inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {lookupCnpj ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-                    <span>Consultar</span>
-                  </button>
+                </label>
+
+                <div className="sm:col-span-5">
+                  <span className="font-semibold text-slate-600 block">CNPJ</span>
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <input
+                      value={editing.cnpj || ""}
+                      onChange={(e) => setEditing({ ...editing, cnpj: formatCnpj(e.target.value) })}
+                      placeholder="00.000.000/0000-00"
+                      className="flex-1 min-w-0 text-sm rounded-xl border border-slate-200 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={buscarCnpj}
+                      disabled={lookupCnpj}
+                      title="Consultar dados pelo CNPJ"
+                      className="inline-flex items-center gap-1 px-2.5 py-2.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 rounded-xl transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                    >
+                      {lookupCnpj ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
+
+                <label className="sm:col-span-4 block">
+                  <span className="font-semibold text-slate-600">Inscrição Estadual</span>
+                  <input
+                    value={editing.inscricao_estadual || ""}
+                    onChange={(e) => setEditing({ ...editing, inscricao_estadual: e.target.value })}
+                    placeholder="Ex.: 83500162"
+                    className="mt-1.5 w-full text-sm rounded-xl border border-slate-200 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white font-mono"
+                  />
+                </label>
               </div>
 
               <label className="block">
                 <span className="font-semibold text-slate-600">Endereço</span>
-                <textarea
-                  rows={3}
+                <input
                   value={editing.endereco || ""}
                   onChange={(e) => setEditing({ ...editing, endereco: e.target.value })}
-                  placeholder="Rua, número, complemento, bairro, cidade - UF, CEP"
-                  className="mt-1.5 w-full text-sm rounded-xl border border-slate-200 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white font-medium resize-y"
+                  placeholder="Ex.: AVENIDA SETECENTOS, S/N QUADRA 12 - GALPAO 2 - MOD 01 - TIMS"
+                  className="mt-1.5 w-full text-sm rounded-xl border border-slate-200 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white font-medium"
                 />
               </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+                <label className="sm:col-span-5 block">
+                  <span className="font-semibold text-slate-600">Bairro / Distrito</span>
+                  <input
+                    value={editing.bairro || ""}
+                    onChange={(e) => setEditing({ ...editing, bairro: e.target.value })}
+                    placeholder="Ex.: TERMINAL INTERMODAL DA SERRA"
+                    className="mt-1.5 w-full text-sm rounded-xl border border-slate-200 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white font-medium"
+                  />
+                </label>
+
+                <label className="sm:col-span-3 block">
+                  <span className="font-semibold text-slate-600">CEP</span>
+                  <input
+                    value={editing.cep || ""}
+                    onChange={(e) => setEditing({ ...editing, cep: formatCep(e.target.value) })}
+                    placeholder="00.000-000"
+                    className="mt-1.5 w-full text-sm rounded-xl border border-slate-200 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white font-mono"
+                  />
+                </label>
+
+                <label className="sm:col-span-3 block">
+                  <span className="font-semibold text-slate-600">Município</span>
+                  <input
+                    value={editing.municipio || ""}
+                    onChange={(e) => setEditing({ ...editing, municipio: e.target.value })}
+                    placeholder="Ex.: SERRA"
+                    className="mt-1.5 w-full text-sm rounded-xl border border-slate-200 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white font-medium"
+                  />
+                </label>
+
+                <label className="sm:col-span-1 block">
+                  <span className="font-semibold text-slate-600">UF</span>
+                  <input
+                    value={editing.uf || ""}
+                    maxLength={2}
+                    onChange={(e) => setEditing({ ...editing, uf: e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2) })}
+                    placeholder="ES"
+                    className="mt-1.5 w-full text-sm rounded-xl border border-slate-200 px-2.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white font-bold uppercase text-center"
+                  />
+                </label>
+              </div>
             </div>
             <div className="shrink-0 flex justify-end gap-3 px-4 sm:px-6 py-3.5 border-t border-slate-200 bg-slate-50">
               <button onClick={() => setEditing(null)} className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer">

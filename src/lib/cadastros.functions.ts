@@ -274,16 +274,43 @@ export type CD = {
   nome: string;
   cnpj: string | null;
   endereco: string | null;
+  bairro: string | null;
+  cep: string | null;
+  municipio: string | null;
+  uf: string | null;
+  inscricao_estadual: string | null;
 };
+
+const CD_FULL_SELECT = "id, nome, cnpj, endereco, bairro, cep, municipio, uf, inscricao_estadual";
+const CD_BASIC_SELECT = "id, nome, cnpj, endereco";
 
 const isCdsTableMissing = (err: any) =>
   Boolean(
     err &&
       (err.code === "PGRST205" ||
         err.code === "42P01" ||
-        String(err.message || "").includes("cds") ||
-        String(err.message || "").includes("schema cache")),
+        /relation .*cds.* does not exist|Could not find the table .*cds/i.test(String(err.message || ""))),
   );
+
+const isCdsColumnsMissing = (err: any) =>
+  Boolean(
+    err &&
+      (err.code === "42703" ||
+        err.code === "PGRST204" ||
+        /Could not find the '[^']+' column|column .* does not exist/i.test(String(err.message || ""))),
+  );
+
+const normalizeCdRow = (r: any): CD => ({
+  id: String(r.id),
+  nome: String(r.nome || ""),
+  cnpj: r.cnpj ?? null,
+  endereco: r.endereco ?? null,
+  bairro: r.bairro ?? null,
+  cep: r.cep ?? null,
+  municipio: r.municipio ?? null,
+  uf: r.uf ?? null,
+  inscricao_estadual: r.inscricao_estadual ?? null,
+});
 
 async function getDistinctExistingCDs(supabase: any): Promise<string[]> {
   const set = new Set<string>(["ES", "PB", "TO"]);
@@ -308,14 +335,25 @@ export const listCDs = createServerFn({ method: "GET" }).handler(async () => {
   const { requireUnlockedSession: _r } = await import("@/lib/gate.server"); await _r();
   const supabase = (await import("@/integrations/supabase/server-client")).getServerSupabase();
 
-  const { data, error } = await supabase.from("cds" as any).select("id, nome, cnpj, endereco").order("nome");
+  let columnsMissing = false;
+  let { data, error } = await supabase.from("cds" as any).select(CD_FULL_SELECT).order("nome");
+
   if (isCdsTableMissing(error)) {
     const defaults = await getDistinctExistingCDs(supabase);
     return {
-      rows: defaults.map((nome) => ({ id: `default-${nome}`, nome, cnpj: null, endereco: null })) as CD[],
+      rows: defaults.map((nome) => normalizeCdRow({ id: `default-${nome}`, nome })),
       tableMissing: true,
+      columnsMissing: false,
     };
   }
+
+  if (isCdsColumnsMissing(error)) {
+    columnsMissing = true;
+    const resBasic = await supabase.from("cds" as any).select(CD_BASIC_SELECT).order("nome");
+    data = resBasic.data;
+    error = resBasic.error;
+  }
+
   if (error) throw new Error(error.message);
 
   // Se a tabela existir mas ainda estiver vazia, popula automaticamente com os CDs existentes
@@ -323,47 +361,103 @@ export const listCDs = createServerFn({ method: "GET" }).handler(async () => {
     const defaults = await getDistinctExistingCDs(supabase);
     const seedRows = defaults.map((nome) => ({ nome }));
     await (supabase.from("cds" as any) as any).upsert(seedRows, { onConflict: "nome", ignoreDuplicates: true });
-    const { data: seeded, error: eSeed } = await supabase.from("cds" as any).select("id, nome, cnpj, endereco").order("nome");
+    const selectCols = columnsMissing ? CD_BASIC_SELECT : CD_FULL_SELECT;
+    const { data: seeded, error: eSeed } = await supabase.from("cds" as any).select(selectCols).order("nome");
     if (eSeed) throw new Error(eSeed.message);
-    return { rows: (seeded || []) as CD[], tableMissing: false };
+    return { rows: (seeded || []).map(normalizeCdRow), tableMissing: false, columnsMissing };
   }
 
-  return { rows: (data || []) as CD[], tableMissing: false };
+  return { rows: (data || []).map(normalizeCdRow), tableMissing: false, columnsMissing };
 });
 
+async function saveCdWithColumnFallback(
+  runQuery: (payload: Record<string, any>) => Promise<{ data?: any; error: any }>,
+  initialRow: Record<string, any>,
+) {
+  const payload = { ...initialRow };
+  const dropped: string[] = [];
+  let res = await runQuery(payload);
+
+  for (let i = 0; i < 6 && res.error && isCdsColumnsMissing(res.error); i++) {
+    const msg = String(res.error.message || "");
+    const m = /Could not find the '([^']+)' column|column (?:cds\.)?([a-z_]+) does not exist/i.exec(msg);
+    const col = m?.[1] || m?.[2];
+    if (!col || !(col in payload)) break;
+    dropped.push(col);
+    delete payload[col];
+    res = await runQuery(payload);
+  }
+  return { ...res, dropped };
+}
+
 export const upsertCD = createServerFn({ method: "POST" })
-  .validator((d: { id?: string; nome: string; cnpj?: string | null; endereco?: string | null }) => d)
+  .validator((d: {
+    id?: string;
+    nome: string;
+    cnpj?: string | null;
+    endereco?: string | null;
+    bairro?: string | null;
+    cep?: string | null;
+    municipio?: string | null;
+    uf?: string | null;
+    inscricao_estadual?: string | null;
+  }) => d)
   .handler(async ({ data }) => {
     const { requireUnlockedSession: _r } = await import("@/lib/gate.server"); await _r();
     const supabase = (await import("@/integrations/supabase/server-client")).getServerSupabase();
     const nome = String(data.nome || "").trim().toUpperCase();
     if (!nome) throw new Error("A sigla/nome do CD é obrigatória.");
-    const cnpj = data.cnpj ? String(data.cnpj).trim() : null;
-    const endereco = data.endereco ? String(data.endereco).trim() : null;
-    const row = { nome, cnpj: cnpj || null, endereco: endereco || null };
+    const clean = (v?: string | null) => {
+      const s = String(v || "").trim();
+      return s === "" ? null : s;
+    };
+    const row = {
+      nome,
+      cnpj: clean(data.cnpj),
+      endereco: clean(data.endereco),
+      bairro: clean(data.bairro),
+      cep: clean(data.cep),
+      municipio: clean(data.municipio),
+      uf: clean(data.uf)?.toUpperCase() || null,
+      inscricao_estadual: clean(data.inscricao_estadual),
+    };
+
+    const warnIfDropped = (dropped: string[]) =>
+      dropped.length > 0
+        ? "CD salvo, mas as novas colunas (Bairro, CEP, Município, UF, Inscrição Estadual) ainda não existem no Supabase. Execute o SQL exibido no topo da tela."
+        : undefined;
 
     if (data.id && !String(data.id).startsWith("default-")) {
-      const { error } = await (supabase.from("cds" as any) as any).update(row).eq("id", data.id);
-      if (isCdsTableMissing(error)) {
+      const res = await saveCdWithColumnFallback(
+        async (p) => await (supabase.from("cds" as any) as any).update(p).eq("id", data.id),
+        row,
+      );
+      if (isCdsTableMissing(res.error)) {
         throw new Error("A tabela 'public.cds' ainda não foi criada no Supabase. Execute o script SQL exibido no topo da tela.");
       }
-      if (error) throw new Error(error.message);
-      return { ok: true, id: data.id };
+      if (res.error) throw new Error(res.error.message);
+      return { ok: true, id: data.id, warning: warnIfDropped(res.dropped) };
     }
 
     const { data: existing } = await (supabase.from("cds" as any) as any).select("id").ilike("nome", nome).limit(1).maybeSingle();
     if (existing?.id) {
-      const { error } = await (supabase.from("cds" as any) as any).update(row).eq("id", existing.id);
-      if (error) throw new Error(error.message);
-      return { ok: true, id: existing.id };
+      const res = await saveCdWithColumnFallback(
+        async (p) => await (supabase.from("cds" as any) as any).update(p).eq("id", existing.id),
+        row,
+      );
+      if (res.error) throw new Error(res.error.message);
+      return { ok: true, id: existing.id, warning: warnIfDropped(res.dropped) };
     }
 
-    const { data: ins, error } = await (supabase.from("cds" as any) as any).insert(row).select().single();
-    if (isCdsTableMissing(error)) {
+    const res = await saveCdWithColumnFallback(
+      async (p) => await (supabase.from("cds" as any) as any).insert(p).select().single(),
+      row,
+    );
+    if (isCdsTableMissing(res.error)) {
       throw new Error("A tabela 'public.cds' ainda não foi criada no Supabase. Execute o script SQL exibido no topo da tela.");
     }
-    if (error) throw new Error(error.message);
-    return { ok: true, id: ins.id };
+    if (res.error) throw new Error(res.error.message);
+    return { ok: true, id: res.data?.id, warning: warnIfDropped(res.dropped) };
   });
 
 export const deleteCD = createServerFn({ method: "POST" })
