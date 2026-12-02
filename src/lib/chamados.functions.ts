@@ -176,6 +176,7 @@ async function ensureDefaultSituacoes(supabase: any) {
           const mergedFaltas = group.some((r: any) => r.aplica_faltas !== false);
           const mergedSobras = group.some((r: any) => !!r.aplica_sobras);
           const mergedRecall = group.some((r: any) => !!r.aplica_recall || /\[recall\]/i.test(r.nome));
+          const mergedGato = group.some((r: any) => !!r.aplica_gato);
           const mergedAtivo = group.some((r: any) => r.ativo !== false);
 
           await supabase.from("tarefas_catalogo").update({
@@ -183,6 +184,7 @@ async function ensureDefaultSituacoes(supabase: any) {
             aplica_faltas: mergedFaltas,
             aplica_sobras: mergedSobras,
             aplica_recall: mergedRecall,
+            aplica_gato: mergedGato,
             ativo: mergedAtivo
           }).eq("id", primary.id);
 

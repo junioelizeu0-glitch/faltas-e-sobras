@@ -140,7 +140,7 @@ export default function ConsultaChamados({ rawData, onChanged, tabela = "faltas"
     tarefas.forEach((t) => { if (t && t !== "—") set.add(t); });
     if (tabela === "recall") {
       ["Aguardando monitoramento", "Chamado Aprovado", "Solicitar NF Espelho", "Aguardando NF Espelho", "Validação NF Espelho", "Importação NF", "Pendente Provisionamento Financeiro", "Finalizar Chamado", "Finalizado", "Chamado Recusado"].forEach(t => set.add(t));
-    } else {
+    } else if (tabela !== "gato") {
       ["Aguardando monitoramento", "Chamado Aprovado", "Solicitar NF Espelho", "Aguardando NF Espelho", "Validação NF Espelho", "Emitir NFD", "Pendente Provisionamento Financeiro", "Finalizar Chamado", "Finalizado", "Chamado Recusado"].forEach(t => set.add(t));
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));

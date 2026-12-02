@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS public.etapas_catalogo (
   aplica_faltas boolean NOT NULL DEFAULT false,
   aplica_sobras boolean NOT NULL DEFAULT false,
   aplica_recall boolean NOT NULL DEFAULT false,
+  aplica_gato boolean NOT NULL DEFAULT false,
   ativo boolean NOT NULL DEFAULT true,
   ordem integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -188,7 +189,7 @@ export default function CadastroEtapas() {
               </button>
             )}
             <button
-              onClick={() => setEditing({ ativo: true, aplica_faltas: true, aplica_sobras: false, aplica_recall: false })}
+              onClick={() => setEditing({ ativo: true, aplica_faltas: true, aplica_sobras: false, aplica_recall: false, aplica_gato: false })}
               className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl cursor-pointer shadow-xs transition-colors"
             >
               <Plus className="w-4 h-4"/>
@@ -288,7 +289,7 @@ export default function CadastroEtapas() {
                 })}
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
+                    <td colSpan={10} className="px-4 py-8 text-center text-slate-400">
                       Nenhuma etapa cadastrada no catálogo.
                     </td>
                   </tr>
@@ -342,6 +343,10 @@ export default function CadastroEtapas() {
                 <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-slate-700">
                   <input type="checkbox" checked={!!editing.aplica_recall} onChange={(e) => setEditing({ ...editing, aplica_recall: e.target.checked })} className="rounded text-emerald-600 focus:ring-emerald-500"/>
                   Recall
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-slate-700">
+                  <input type="checkbox" checked={!!editing.aplica_gato} onChange={(e) => setEditing({ ...editing, aplica_gato: e.target.checked })} className="rounded text-emerald-600 focus:ring-emerald-500"/>
+                  Gato
                 </label>
                 <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-slate-700">
                   <input type="checkbox" checked={editing.ativo !== false} onChange={(e) => setEditing({ ...editing, ativo: e.target.checked })} className="rounded text-emerald-600 focus:ring-emerald-500"/>
