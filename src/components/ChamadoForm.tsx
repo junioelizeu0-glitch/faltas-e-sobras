@@ -951,11 +951,6 @@ function CadastroTab({ form, setField, statusPagamento, sla, transp, confs, moti
         <div className="flex flex-wrap gap-2.5 sm:gap-3">
           <Field label="Data Abertura *" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input type="date" value={form["Dt Abertura"]} onChange={(e) => setField("Dt Abertura", e.target.value)} className={inputCls} required /></Field>
           <Field label="Data Finalização" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input type="date" value={form["Dt Finalização"]} onChange={(e) => setField("Dt Finalização", e.target.value)} className={inputCls} /></Field>
-          {tabela === "gato" && (
-            <Field label="Dt Prog. Pagamento" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]">
-              <input type="date" value={form["Dt Programação Pagamento"]} onChange={(e) => setField("Dt Programação Pagamento", e.target.value)} className={inputCls} />
-            </Field>
-          )}
           <Field label="Data Pagamento" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input type="date" value={form["Dt Pagamento"]} onChange={(e) => setField("Dt Pagamento", e.target.value)} className={inputCls} /></Field>
           {tabela === "gato" ? (
             <Field label="Status Pagamento" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]">
