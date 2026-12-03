@@ -2397,6 +2397,38 @@ export default function Dashboard() {
     return map;
   }, [lojasData]);
 
+  const cdsMap = useMemo(() => {
+    const map = new Map<string, any>();
+    const arr = (cdsRes as any)?.rows;
+    if (Array.isArray(arr)) {
+      arr.forEach((c: any) => {
+        const key = String(c?.nome || "").trim().toUpperCase();
+        if (key) {
+          map.set(key, c);
+          map.set(key.replace(/^CD\s+/i, "").trim(), c);
+        }
+      });
+    }
+    return map;
+  }, [cdsRes]);
+
+  const enrichCdData = (rows: any[]) => rows.map((d) => {
+    const cdRaw = String(d['CD'] || d.cd || '').trim().toUpperCase();
+    const cdKey = cdRaw.replace(/^CD\s+/i, '').trim();
+    const cdObj = (cdRaw && cdsMap.get(cdRaw)) || (cdKey && cdsMap.get(cdKey)) || null;
+    return {
+      ...d,
+      'CD': d['CD'] || d.cd || '',
+      'Endereço': cdObj?.endereco || '',
+      'Bairro': cdObj?.bairro || '',
+      'CEP': cdObj?.cep || '',
+      'Município': cdObj?.municipio || '',
+      'UF': cdObj?.uf || '',
+      'Inscrição Estadual': cdObj?.inscricao_estadual || '',
+      'CNPJ': cdObj?.cnpj || '',
+    };
+  });
+
   const enrichBankData = (rows: any[]) => rows.map((d) => {
     const lojaNum = String(d['Loja'] || d.loja || '').trim();
     const loja = lojaNum ? lojasMap.get(lojaNum) : null;
@@ -2514,15 +2546,37 @@ export default function Dashboard() {
         return true;
       });
       {
-        const etapaLower = etapaInfo.toLowerCase();
-        if (etapaLower.includes('provisionamento financeiro')) {
-          cols = ['Chamado', 'Loja', 'Tipo', 'CD', 'NF', 'Dt Emissão NF', 'Valor', 'Dt Abertura', 'SLA', 'Tarefa Atual'];
+        const etapaNorm = etapaInfo
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase();
+        if (etapaNorm.includes('emitir codigo de postagem') || etapaNorm.includes('codigo de postagem')) {
+          raw = enrichCdData(raw);
+          cols = [
+            'Chamado',
+            'Loja',
+            'Cód. Parceiro',
+            'NF',
+            'Valor',
+            'CD',
+            'Endereço',
+            'Bairro',
+            'CEP',
+            'Município',
+            'UF',
+            'Inscrição Estadual',
+            'CNPJ',
+          ];
         } else {
-          cols = ['Chamado', 'Loja', 'CD', 'NF', 'Tarefa Atual', 'Status', 'Valor', 'Dt Abertura', 'SLA'];
+          if (etapaNorm.includes('provisionamento financeiro')) {
+            cols = ['Chamado', 'Loja', 'Tipo', 'CD', 'NF', 'Dt Emissão NF', 'Valor', 'Dt Abertura', 'SLA', 'Tarefa Atual'];
+          } else {
+            cols = ['Chamado', 'Loja', 'CD', 'NF', 'Tarefa Atual', 'Status', 'Valor', 'Dt Abertura', 'SLA'];
+          }
+          raw = enrichBankData(raw);
+          cols = [...cols, 'Razão Social', 'CNPJ', 'Banco', 'Agência', 'Dig Agência', 'Conta', 'Dig Conta'];
         }
       }
-      raw = enrichBankData(raw);
-      cols = [...cols, 'Razão Social', 'CNPJ', 'Banco', 'Agência', 'Dig Agência', 'Conta', 'Dig Conta'];
       title = `Detalhamento - Etapa: ${etapaInfo}`;
     } else if (type.startsWith('TRANSP - ')) {
       const transpInfo = type.replace('TRANSP - ', '');
