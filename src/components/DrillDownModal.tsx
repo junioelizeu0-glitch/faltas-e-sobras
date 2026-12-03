@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   X,
   Download,
@@ -9,9 +9,13 @@ import {
   ArrowUp,
   ArrowDown,
   FileText,
+  Pencil,
 } from "lucide-react";
 import { getTarefaAtual, parseDataBR, formatarDataBR, parseValorNumeric, formatarMoedaBR } from "@/lib/data-processing";
 import { exportToExcel } from "@/lib/excel-export";
+import { getParceiroByLoja } from "@/lib/lojas.functions";
+import ChamadoForm from "./ChamadoForm";
+import ErrorBoundary from "./ErrorBoundary";
 
 interface DrillDownModalProps {
   isOpen: boolean;
@@ -19,6 +23,22 @@ interface DrillDownModalProps {
   data: any[];
   columns?: string[];
   title?: string;
+  tabela?: "faltas" | "recall" | "gato";
+  onSaved?: () => void;
+}
+
+function resolveParceiro(row: any): string {
+  const explicit = row?.["Cód. Parceiro"] ?? row?.parceiro ?? row?.Parceiro;
+  if (explicit !== undefined && explicit !== null && String(explicit).trim() !== "") {
+    return String(explicit).trim();
+  }
+  const loja = row?.Loja ?? row?.loja;
+  return loja ? String(getParceiroByLoja(loja) || "").trim() : "";
+}
+
+function isParceiroCol(col: string) {
+  const k = col.trim().toLowerCase();
+  return k === "cód. parceiro" || k === "cod. parceiro" || k === "parceiro";
 }
 
 export default function DrillDownModal({
@@ -27,38 +47,83 @@ export default function DrillDownModal({
   data,
   columns,
   title,
+  tabela,
+  onSaved,
 }: DrillDownModalProps) {
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [sortColumn, setSortColumn] = useState<string | null>(null);
   const [sortDirection, setSortDirection] = useState<"asc" | "desc" | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingTabela, setEditingTabela] = useState<"faltas" | "recall" | "gato">(tabela || "faltas");
   const itemsPerPage = 100;
+
+  useEffect(() => {
+    if (!isOpen) {
+      setEditingId(null);
+      setSearchTerm("");
+      setCurrentPage(1);
+    }
+  }, [isOpen]);
+
+  const activeColumns = useMemo(() => {
+    const base = columns
+      ? [...columns]
+      : [
+          "Chamado",
+          "Loja",
+          "Cód. Parceiro",
+          "CD",
+          "Tipo",
+          "Transportadora",
+          "Conferente",
+          "Status",
+          "Valor",
+          "Dt Abertura",
+          "Dt Finalização",
+          "SLA",
+        ];
+    if (!base.some((c) => isParceiroCol(c))) {
+      const lojaIdx = base.findIndex((c) => c.trim().toLowerCase() === "loja");
+      if (lojaIdx >= 0) {
+        base.splice(lojaIdx + 1, 0, "Cód. Parceiro");
+      } else {
+        const chamIdx = base.findIndex((c) => c.trim().toLowerCase() === "chamado");
+        base.splice(chamIdx >= 0 ? chamIdx + 1 : 0, 0, "Cód. Parceiro");
+      }
+    }
+    return base;
+  }, [columns]);
 
   if (!isOpen) return null;
 
-  const activeColumns = columns || [
-    "Chamado",
-    "Loja",
-    "CD",
-    "Tipo",
-    "Transportadora",
-    "Conferente",
-    "Status",
-    "Valor",
-    "Dt Abertura",
-    "Dt Finalização",
-    "SLA",
-  ];
+  const openEditRow = (row: any) => {
+    const rawId =
+      row?.id ||
+      row?.Chamado ||
+      row?.["Chamados"] ||
+      row?.["Nº Chamado"] ||
+      row?.chamadoId ||
+      "";
+    const idStr = String(rawId).trim();
+    if (!idStr) return;
+    const mod = row?.modulo || row?.tabela || tabela || "faltas";
+    const resolvedTabela: "faltas" | "recall" | "gato" =
+      mod === "recall" ? "recall" : mod === "gato" ? "gato" : "faltas";
+    setEditingTabela(resolvedTabela);
+    setEditingId(idStr);
+  };
 
   let filtered = (data || []).filter((item: any) =>
     Object.values(item).some((val) =>
       String(val).toLowerCase().includes(searchTerm.toLowerCase()),
-    ),
+    ) || resolveParceiro(item).toLowerCase().includes(searchTerm.toLowerCase()),
   );
 
   if (sortColumn && sortDirection) {
     filtered.sort((a: any, b: any) => {
       const getVal = (row: any, col: string) => {
+        if (isParceiroCol(col)) return resolveParceiro(row);
         if (col === "Chamado") {
           return (
             row["Chamados"] ||
@@ -129,7 +194,9 @@ export default function DrillDownModal({
       const out: Record<string, any> = {};
       activeColumns.forEach((col: string) => {
         let val: any = "";
-        if (col === "Chamado") {
+        if (isParceiroCol(col)) {
+          val = resolveParceiro(row);
+        } else if (col === "Chamado") {
           val =
             row["Chamados"] || row["Chamado"] || row["Chave"] || row["Número"] ||
             row["Nº"] || row["N° Chamado"] || row["Nº Chamado"] || row["chamadoId"] || "";
@@ -208,12 +275,18 @@ export default function DrillDownModal({
               className="w-full pl-9 pr-4 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 focus:outline-none bg-white font-medium"
             />
           </div>
-          <button
-            onClick={exportCSV}
-            className="w-full sm:w-auto flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors cursor-pointer shadow-xs"
-          >
-            <Download className="w-4 h-4" /> Exportar Excel
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200/70 px-3 py-1.5 rounded-xl">
+              <Pencil className="w-3.5 h-3.5 text-emerald-700" />
+              Duplo clique no chamado para editar
+            </span>
+            <button
+              onClick={exportCSV}
+              className="flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors cursor-pointer shadow-xs"
+            >
+              <Download className="w-4 h-4" /> Exportar Excel
+            </button>
+          </div>
         </div>
         <div className="flex-1 overflow-x-auto overflow-y-auto bg-white px-2 sm:px-4">
           <table className="w-full text-left text-sm whitespace-nowrap relative border-collapse">
@@ -244,9 +317,28 @@ export default function DrillDownModal({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {currentData.map((row: any, i: number) => (
-                <tr key={i} className="hover:bg-slate-50 transition-colors">
+                <tr
+                  key={row?.id || i}
+                  onDoubleClick={() => openEditRow(row)}
+                  title="Duplo clique para editar este chamado"
+                  className="hover:bg-emerald-50/40 transition-colors cursor-pointer select-none"
+                >
                   {activeColumns.map((col: string) => {
                     let val = "";
+                    if (isParceiroCol(col)) {
+                      val = resolveParceiro(row);
+                      return (
+                        <td key={col} className="p-3 whitespace-nowrap">
+                          {val ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                              {val}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                      );
+                    }
                     if (col === "Chamado") {
                       val =
                         row["Chamados"] ||
@@ -444,6 +536,35 @@ export default function DrillDownModal({
           </div>
         )}
       </div>
+
+      {editingId && (
+        <div className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4" onClick={() => setEditingId(null)}>
+          <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl shadow-2xl w-full max-w-[98vw] sm:max-w-5xl max-h-[94vh] h-full sm:h-[92vh] flex flex-col overflow-hidden border border-slate-200">
+            <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-slate-200 bg-slate-50/80 shrink-0">
+              <div className="flex items-center gap-2">
+                <FileText className="w-5 h-5 text-emerald-700" />
+                <h2 className="text-base font-bold text-slate-800">Editar Chamado</h2>
+              </div>
+              <button onClick={() => setEditingId(null)} className="text-slate-400 hover:text-slate-700 p-1.5 hover:bg-slate-200/60 rounded-xl transition-colors cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <ErrorBoundary fallbackTitle="Erro ao carregar o formulário de edição">
+                <ChamadoForm
+                  mode="editar"
+                  chamadoId={editingId}
+                  compact
+                  tabela={editingTabela}
+                  onSaved={() => { onSaved?.(); }}
+                  onCancel={() => setEditingId(null)}
+                  onDeleted={() => { setEditingId(null); onSaved?.(); }}
+                />
+              </ErrorBoundary>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

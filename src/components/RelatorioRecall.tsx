@@ -24,6 +24,8 @@ import { listLojas, getParceiroByLoja } from "@/lib/lojas.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { toPng } from "html-to-image";
 import DrillDownModal from "@/components/DrillDownModal";
+import ChamadoForm from "@/components/ChamadoForm";
+import ErrorBoundary from "@/components/ErrorBoundary";
 
 type RelatorioRecallProps = {
   rawData: any[] | undefined;
@@ -86,6 +88,7 @@ export default function RelatorioRecall({
   const [drillModalOpen, setDrillModalOpen] = useState(false);
   const [drillData, setDrillData] = useState<any[]>([]);
   const [drillTitle, setDrillTitle] = useState("");
+  const [editingChamadoId, setEditingChamadoId] = useState<string | null>(null);
 
   // Ref para Captura de Imagem do Dashboard
   const dashboardRef = useRef<HTMLDivElement>(null);
@@ -510,6 +513,7 @@ export default function RelatorioRecall({
       Chamado: r["Chamado"] || "-",
       "Chamado GLPI": r["glpi"] || r["GLPI"] || "-",
       Loja: r["Loja"] || "-",
+      "Cód. Parceiro": r["parceiro"] || r["Parceiro"] || getParceiroByLoja(r["Loja"]) || "-",
       "Razão Social": r["razao_social"] || "-",
       Tipo: r["Tipo"] || "-",
       NF: r["NF"] || "-",
@@ -1289,7 +1293,15 @@ export default function RelatorioRecall({
                     const isPendente = !isAprovado && !isRecusado;
 
                     return (
-                      <tr key={idx} className="hover:bg-slate-50/60 transition-colors">
+                      <tr
+                        key={idx}
+                        onDoubleClick={() => {
+                          const id = String(r.id || r["Chamado"] || "").trim();
+                          if (id) setEditingChamadoId(id);
+                        }}
+                        title="Duplo clique para editar este chamado"
+                        className="hover:bg-emerald-50/40 transition-colors cursor-pointer select-none"
+                      >
                         <td className="px-4 py-3 font-bold text-slate-800">#{r["Chamado"]}</td>
                         <td className="px-4 py-3 font-medium text-slate-700">
                           <div className="flex items-center gap-1.5">
@@ -1356,7 +1368,31 @@ export default function RelatorioRecall({
         onClose={() => setDrillModalOpen(false)}
         data={drillData}
         title={drillTitle}
+        tabela="recall"
+        onSaved={() => onChanged?.()}
       />
+
+      {/* MODAL EDIÇÃO DE CHAMADO */}
+      {editingChamadoId && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={(e) => { if (e.target === e.currentTarget) setEditingChamadoId(null); }}
+        >
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[85vh] overflow-y-auto border border-slate-200 animate-in zoom-in-95 duration-150">
+            <ErrorBoundary fallbackTitle="Erro ao carregar o formulário de edição">
+              <ChamadoForm
+                mode="editar"
+                chamadoId={editingChamadoId}
+                compact
+                tabela="recall"
+                onSaved={() => onChanged?.()}
+                onCancel={() => setEditingChamadoId(null)}
+                onDeleted={() => { setEditingChamadoId(null); onChanged?.(); }}
+              />
+            </ErrorBoundary>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

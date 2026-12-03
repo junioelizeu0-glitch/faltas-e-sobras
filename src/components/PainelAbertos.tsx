@@ -10,7 +10,7 @@ import {
 import { parseDataBR, getBusinessDays, parseValorNumeric, formatarMoedaBR } from "@/lib/data-processing";
 import ChamadoForm from "./ChamadoForm";
 import ErrorBoundary from "./ErrorBoundary";
-import { listLojas, type Loja } from "@/lib/lojas.functions";
+import { listLojas, getParceiroByLoja, type Loja } from "@/lib/lojas.functions";
 import { getModulosComChamadosAbertos, type ModuloComAbertos, fetchDashboardData } from "@/lib/dashboard.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { toPng } from "html-to-image";
@@ -333,6 +333,7 @@ export default function PainelAbertos({ rawData, isLoading, error, onChanged, ta
         "Nº Chamado": r.chamado || "—",
         "Tipo": r.tipo || "Falta/Sobra",
         "Loja": r.loja || "—",
+        "Cód. Parceiro": r.raw?.parceiro || r.raw?.Parceiro || getParceiroByLoja(r.loja) || "—",
         "Tipo de Loja": r.tipoLoja || "Franquia",
         "CD": r.cd || "Geral",
         "Data Abertura": fmtBR(r.dtAbertura),

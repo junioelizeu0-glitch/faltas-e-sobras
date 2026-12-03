@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useDashboardData, isValidField, getTarefaAtual, isSemRetorno, parseDataBR, getBusinessDays, isMotivoErroConferente, parseValorNumeric, isValidRef } from '@/lib/data-processing';
 import NovoChamadoForm from '@/components/NovoChamadoForm';
+import ChamadoForm from '@/components/ChamadoForm';
 import PainelAbertos from '@/components/PainelAbertos';
 import DashboardGerencial from '@/components/DashboardGerencial';
 import ConsultaChamados from '@/components/ConsultaChamados';
@@ -33,7 +34,7 @@ import {
   listMotivos, upsertMotivo, deleteMotivo,
   listCDs,
 } from '@/lib/cadastros.functions';
-import { listLojas } from '@/lib/lojas.functions';
+import { listLojas, getParceiroByLoja } from '@/lib/lojas.functions';
 import { useServerFn } from '@tanstack/react-start';
 import { useQuery } from '@tanstack/react-query';
 
@@ -675,7 +676,7 @@ const formatTaxa = (valor: number, total: number): string => {
   return ((valor / total) * 100).toFixed(1).replace('.', ',') + '%';
 };
 
-const AbaVisaoExecutiva = ({ data, onOpenModal, tabela = 'faltas' }: any) => {
+const AbaVisaoExecutiva = ({ data, onOpenModal, onEditChamado, tabela = 'faltas' }: any) => {
   const isRecall = tabela === 'recall';
 
   return (
@@ -851,12 +852,14 @@ const AbaVisaoExecutiva = ({ data, onOpenModal, tabela = 'faltas' }: any) => {
 
     <div className="grid grid-cols-1 gap-6 mt-6">
       <ChartCard
-        title="Detalhes: SLA do Chamado (Todos os Chamados)"
+        title="Detalhes: SLA do Chamado (Todos os Chamados) — Duplo clique na linha para editar"
         onDownloadExcel={() => {
           const list = data.kpis?.slaChamadoList || [];
           const dateStr = new Date().toISOString().slice(0, 10);
           const rows = list.map((item: any) => ({
             "Chamado": item.chamadoId,
+            "Loja": item.loja || "",
+            "Cód. Parceiro": item.parceiro || getParceiroByLoja(item.loja) || "",
             "Data Abertura": item.dtAbertura,
             "Data Finalização": item.dtFinalizacao,
             "Status": item.status,
@@ -875,6 +878,8 @@ const AbaVisaoExecutiva = ({ data, onOpenModal, tabela = 'faltas' }: any) => {
             <thead className="bg-slate-50 text-slate-500 uppercase sticky top-0 z-10 shadow-sm">
               <tr>
                 <th className="px-4 py-3 font-semibold whitespace-nowrap">Chamado</th>
+                <th className="px-4 py-3 font-semibold whitespace-nowrap">Loja</th>
+                <th className="px-4 py-3 font-semibold whitespace-nowrap">Cód. Parceiro</th>
                 <th className="px-4 py-3 font-semibold whitespace-nowrap">Dt Abertura</th>
                 <th className="px-4 py-3 font-semibold whitespace-nowrap">Dt Finalização</th>
                 <th className="px-4 py-3 font-semibold whitespace-nowrap">Status</th>
@@ -884,9 +889,22 @@ const AbaVisaoExecutiva = ({ data, onOpenModal, tabela = 'faltas' }: any) => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {(data.kpis?.slaChamadoList || []).map((item: any, i: number) => (
-                <tr key={i} className="hover:bg-slate-50/50 text-slate-700 transition-colors">
+              {(data.kpis?.slaChamadoList || []).map((item: any, i: number) => {
+                const parc = item.parceiro || getParceiroByLoja(item.loja) || '—';
+                return (
+                <tr
+                  key={i}
+                  onDoubleClick={() => onEditChamado?.(String(item.id || item.chamadoId || ""))}
+                  title="Duplo clique para editar este chamado"
+                  className="hover:bg-emerald-50/40 text-slate-700 transition-colors cursor-pointer select-none"
+                >
                   <td className="px-4 py-2.5 font-medium whitespace-nowrap">{item.chamadoId}</td>
+                  <td className="px-4 py-2.5 whitespace-nowrap">{item.loja || '—'}</td>
+                  <td className="px-4 py-2.5 whitespace-nowrap">
+                    {parc !== '—' ? (
+                      <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/60 font-medium">{parc}</span>
+                    ) : '—'}
+                  </td>
                   <td className="px-4 py-2.5 whitespace-nowrap">{item.dtAbertura}</td>
                   <td className="px-4 py-2.5 whitespace-nowrap">{item.dtFinalizacao}</td>
                   <td className="px-4 py-2.5 whitespace-nowrap">{item.status}</td>
@@ -898,7 +916,8 @@ const AbaVisaoExecutiva = ({ data, onOpenModal, tabela = 'faltas' }: any) => {
                     </span>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -907,12 +926,14 @@ const AbaVisaoExecutiva = ({ data, onOpenModal, tabela = 'faltas' }: any) => {
 
     <div className="grid grid-cols-1 gap-6 mt-6">
       <ChartCard
-        title="Detalhes: SLA de Pagamento (Apenas Pagos)"
+        title="Detalhes: SLA de Pagamento (Apenas Pagos) — Duplo clique na linha para editar"
         onDownloadExcel={() => {
           const list = data.kpis?.slaPagamentoList || [];
           const dateStr = new Date().toISOString().slice(0, 10);
           const rows = list.map((item: any) => ({
             "Chamado": item.chamadoId,
+            "Loja": item.loja || "",
+            "Cód. Parceiro": item.parceiro || getParceiroByLoja(item.loja) || "",
             "NF": item.nfe,
             "Data Abertura": item.dtAbertura,
             "Data Pagamento": item.dtPagamento,
@@ -933,6 +954,8 @@ const AbaVisaoExecutiva = ({ data, onOpenModal, tabela = 'faltas' }: any) => {
             <thead className="bg-slate-50 text-slate-500 uppercase sticky top-0 z-10 shadow-sm">
               <tr>
                 <th className="px-4 py-3 font-semibold whitespace-nowrap">Chamado</th>
+                <th className="px-4 py-3 font-semibold whitespace-nowrap">Loja</th>
+                <th className="px-4 py-3 font-semibold whitespace-nowrap">Cód. Parceiro</th>
                 <th className="px-4 py-3 font-semibold whitespace-nowrap">NF</th>
                 <th className="px-4 py-3 font-semibold whitespace-nowrap">Dt Abertura</th>
                 <th className="px-4 py-3 font-semibold whitespace-nowrap">Dt Pagamento</th>
@@ -944,9 +967,22 @@ const AbaVisaoExecutiva = ({ data, onOpenModal, tabela = 'faltas' }: any) => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {(data.kpis?.slaPagamentoList || []).map((item: any, i: number) => (
-                <tr key={i} className="hover:bg-slate-50/50 text-slate-700 transition-colors">
+              {(data.kpis?.slaPagamentoList || []).map((item: any, i: number) => {
+                const parc = item.parceiro || getParceiroByLoja(item.loja) || '—';
+                return (
+                <tr
+                  key={i}
+                  onDoubleClick={() => onEditChamado?.(String(item.id || item.chamadoId || ""))}
+                  title="Duplo clique para editar este chamado"
+                  className="hover:bg-emerald-50/40 text-slate-700 transition-colors cursor-pointer select-none"
+                >
                   <td className="px-4 py-2.5 font-medium whitespace-nowrap">{item.chamadoId}</td>
+                  <td className="px-4 py-2.5 whitespace-nowrap">{item.loja || '—'}</td>
+                  <td className="px-4 py-2.5 whitespace-nowrap">
+                    {parc !== '—' ? (
+                      <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/60 font-medium">{parc}</span>
+                    ) : '—'}
+                  </td>
                   <td className="px-4 py-2.5 whitespace-nowrap">{item.nfe}</td>
                   <td className="px-4 py-2.5 whitespace-nowrap">{item.dtAbertura}</td>
                   <td className="px-4 py-2.5 whitespace-nowrap">{item.dtPagamento}</td>
@@ -960,7 +996,8 @@ const AbaVisaoExecutiva = ({ data, onOpenModal, tabela = 'faltas' }: any) => {
                     </span>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -2261,6 +2298,7 @@ export default function Dashboard() {
   const [drillDownData, setDrillDownData] = useState<any[]>([]);
   const [drillDownCols, setDrillDownCols] = useState<string[]>([]);
   const [drillDownTitle, setDrillDownTitle] = useState('');
+  const [editingReportChamadoId, setEditingReportChamadoId] = useState<string | null>(null);
 
   const formatDate = (d: Date) => {
     const year = d.getFullYear();
@@ -2700,7 +2738,21 @@ export default function Dashboard() {
           break;
       }
     }
-    setDrillDownData(raw);
+    const enrichedRaw = (raw || []).map((d: any) => {
+      const lojaNum = String(d['Loja'] || d.loja || '').trim();
+      const parceiro =
+        (lojaNum ? lojasMap.get(lojaNum)?.parceiro : null) ||
+        d['Cód. Parceiro'] ||
+        d.parceiro ||
+        d.Parceiro ||
+        getParceiroByLoja(lojaNum) ||
+        '';
+      return {
+        ...d,
+        'Cód. Parceiro': parceiro,
+      };
+    });
+    setDrillDownData(enrichedRaw);
     setDrillDownCols(cols);
     setDrillDownTitle(title);
     setIsDrillDownOpen(true);
@@ -2745,13 +2797,13 @@ export default function Dashboard() {
     const passData = { kpis, charts };
 
     switch (activeTab) {
-      case 'executivo': return <AbaVisaoExecutiva data={passData} onOpenModal={handleOpenModal} tabela={tabelaAtual} />;
+      case 'executivo': return <AbaVisaoExecutiva data={passData} onOpenModal={handleOpenModal} tabela={tabelaAtual} onEditChamado={(id: string) => id && setEditingReportChamadoId(String(id))} />;
       case 'operacao': return <AbaOperacao data={passData} onOpenModal={handleOpenModal} />;
       case 'financeiro': return <AbaFinanceiro data={passData} onOpenModal={handleOpenModal} filters={filterSelections} />;
       case 'referencias': return <AbaReferenciasFornecedores rawData={kpis?.filteredData || rawData} onOpenModal={handleOpenModal} tabela={tabelaAtual} />;
       case 'transp_geral': return <AbaTransportadoras mode="geral" data={passData} onOpenModal={handleOpenModal} />;
       case 'conf_geral': return <AbaConferentes mode="geral" data={passData} onOpenModal={handleOpenModal} />;
-      default: return <AbaVisaoExecutiva data={passData} onOpenModal={handleOpenModal} tabela={tabelaAtual} />;
+      default: return <AbaVisaoExecutiva data={passData} onOpenModal={handleOpenModal} tabela={tabelaAtual} onEditChamado={(id: string) => id && setEditingReportChamadoId(String(id))} />;
     }
   };
 
@@ -2996,7 +3048,35 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <DrillDownModal isOpen={isDrillDownOpen} onClose={() => setIsDrillDownOpen(false)} data={drillDownData} columns={drillDownCols} title={drillDownTitle} />
+      <DrillDownModal
+        isOpen={isDrillDownOpen}
+        onClose={() => setIsDrillDownOpen(false)}
+        data={drillDownData}
+        columns={drillDownCols}
+        title={drillDownTitle}
+        tabela={tabelaAtual}
+        onSaved={() => refetch()}
+      />
+      {editingReportChamadoId && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={(e) => { if (e.target === e.currentTarget) setEditingReportChamadoId(null); }}
+        >
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[85vh] overflow-y-auto border border-slate-200 animate-in zoom-in-95 duration-150">
+            <ErrorBoundary fallbackTitle="Erro ao carregar o formulário de edição">
+              <ChamadoForm
+                mode="editar"
+                chamadoId={editingReportChamadoId}
+                compact
+                tabela={tabelaAtual}
+                onSaved={() => refetch()}
+                onCancel={() => setEditingReportChamadoId(null)}
+                onDeleted={() => { setEditingReportChamadoId(null); refetch(); }}
+              />
+            </ErrorBoundary>
+          </div>
+        </div>
+      )}
     </AppShell>
     </>
   );

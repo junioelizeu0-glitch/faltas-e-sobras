@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { fetchDashboardData } from "./dashboard.functions";
+import { getParceiroByLoja } from "./lojas-parceiros.data";
 
 export type FilterState = {
   dateRef: string;
@@ -558,7 +559,11 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
           if (maxTempo === null || days > maxTempo) maxTempo = days;
         }
 
+        const lojaStr = String(item["Loja"] || item.loja || "").trim();
+        const parceiroStr = String(item.parceiro || item.Parceiro || getParceiroByLoja(lojaStr) || "").trim();
+
         slaChamadoList.push({
+          id: item.id || "",
           chamadoId:
             item["Chamados"] ||
             item["Chamado"] ||
@@ -568,6 +573,8 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
             item["N° Chamado"] ||
             item["Nº Chamado"] ||
             "",
+          loja: lojaStr,
+          parceiro: parceiroStr,
           dtAbertura: formatarDataBR(item["Dt Abertura"]),
           dtFinalizacao: formatarDataBR(item["Dt Finalização"]) || "Em Aberto",
           status: statusChamado || "",
@@ -588,7 +595,10 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
         const diasUteisPagamento = getBusinessDays(dtOpen, dtPag);
         if (diasUteisPagamento <= 60) slaPagamentoDentro++;
         else slaPagamentoFora++;
+        const lojaStrPag = String(item["Loja"] || item.loja || "").trim();
+        const parceiroStrPag = String(item.parceiro || item.Parceiro || getParceiroByLoja(lojaStrPag) || "").trim();
         slaPagamentoList.push({
+          id: item.id || "",
           chamadoId:
             item["Chamados"] ||
             item["Chamado"] ||
@@ -598,6 +608,8 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
             item["N° Chamado"] ||
             item["Nº Chamado"] ||
             "",
+          loja: lojaStrPag,
+          parceiro: parceiroStrPag,
           dtAbertura: formatarDataBR(item["Dt Abertura"]),
           dtPagamento: formatarDataBR(item["Dt Pagamento"]),
           status: statusChamado || "",
