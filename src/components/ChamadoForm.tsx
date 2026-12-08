@@ -858,12 +858,12 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
   );
 }
 
-const inputCls = "w-full text-xs rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-medium";
+const inputCls = "h-9 w-full text-xs rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-medium";
 
-function Field({ label, children, className = "", style }: { label: string; children: React.ReactNode; className?: string; style?: React.CSSProperties }) {
+function Field({ label, children, className = "", labelClassName = "", style }: { label: string; children: React.ReactNode; className?: string; labelClassName?: string; style?: React.CSSProperties }) {
   return (
     <label className={`flex flex-col gap-1 ${className}`} style={style}>
-      <span className="text-xs font-semibold text-slate-600">{label}</span>
+      <span className={`text-xs font-semibold leading-4 text-slate-600 ${labelClassName}`}>{label}</span>
       {children}
     </label>
   );
@@ -884,7 +884,7 @@ function CadastroTab({ form, setField, statusPagamento, sla, transp, confs, moti
     <div className="space-y-5">
       <section>
         <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Identificação</h2>
-        <div className="flex flex-wrap gap-2.5 sm:gap-3">
+        <div className="flex flex-wrap items-end gap-2.5 sm:gap-3">
           <Field label="Chamado *" className="w-full sm:w-auto flex-1 min-w-[110px] sm:max-w-[140px]"><input type="number" value={form.Chamado} onChange={(e) => setField("Chamado", e.target.value.slice(0, 8))} className={inputCls} required /></Field>
           {isImportacaoNFRecall && (
             <Field label="Nº Chamado GLPI" className="w-full sm:w-auto flex-1 min-w-[130px] sm:max-w-[160px]">
@@ -961,26 +961,26 @@ function CadastroTab({ form, setField, statusPagamento, sla, transp, confs, moti
       </section>
       <section>
         <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Status e Datas</h2>
-        <div className="flex flex-wrap gap-2.5 sm:gap-3">
-          <Field label="Data Abertura *" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input type="date" value={form["Dt Abertura"]} onChange={(e) => setField("Dt Abertura", e.target.value)} className={inputCls} required /></Field>
-          <Field label="Data Finalização" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input type="date" value={form["Dt Finalização"]} onChange={(e) => setField("Dt Finalização", e.target.value)} className={inputCls} /></Field>
-          <Field label="Data Pagamento" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input type="date" value={form["Dt Pagamento"]} onChange={(e) => setField("Dt Pagamento", e.target.value)} className={inputCls} /></Field>
+        <div className="flex flex-wrap items-end gap-2.5 sm:gap-3">
+          <Field label="Data Abertura *" labelClassName="whitespace-nowrap" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input type="date" value={form["Dt Abertura"]} onChange={(e) => setField("Dt Abertura", e.target.value)} className={inputCls} required /></Field>
+          <Field label="Data Finalização" labelClassName="whitespace-nowrap" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input type="date" value={form["Dt Finalização"]} onChange={(e) => setField("Dt Finalização", e.target.value)} className={inputCls} /></Field>
+          <Field label="Data Pagamento" labelClassName="whitespace-nowrap" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input type="date" value={form["Dt Pagamento"]} onChange={(e) => setField("Dt Pagamento", e.target.value)} className={inputCls} /></Field>
           {tabela === "gato" ? (
-            <Field label="Status Pagamento" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]">
+            <Field label="Status Pagamento" labelClassName="whitespace-nowrap" className="w-full sm:w-auto flex-1 min-w-[155px] sm:max-w-[180px]">
               <select value={form["Status Pagamento"] || "Não Pago"} onChange={(e) => setField("Status Pagamento", e.target.value)} className={inputCls}>
                 <option value="Não Pago">Não Pago</option>
                 <option value="Pago">Pago</option>
               </select>
             </Field>
           ) : (
-            <Field label="Status Pagamento (auto)" className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input value={statusPagamento} readOnly className={inputCls + " bg-slate-50 text-slate-500"} /></Field>
+            <Field label="Status Pagamento (auto)" labelClassName="whitespace-nowrap" className="w-full sm:w-auto flex-1 min-w-[175px] sm:max-w-[205px]"><input value={statusPagamento} readOnly className={inputCls + " bg-slate-50 text-slate-500"} /></Field>
           )}
           {tabela === "gato" && (
             <>
-              <Field label="Código de Postagem" className="w-full sm:w-auto flex-1 min-w-[140px] sm:max-w-[180px]">
+              <Field label="Código de Postagem" labelClassName="whitespace-nowrap" className="w-full sm:w-auto flex-1 min-w-[155px] sm:max-w-[185px]">
                 <input type="text" value={form.codigo_postagem || ""} onChange={(e) => setField("codigo_postagem", e.target.value)} placeholder="Ex: fo2067747" className={inputCls} />
               </Field>
-              <Field label="Etiqueta Original" className="w-full sm:w-auto flex-1 min-w-[120px] sm:max-w-[150px]">
+              <Field label="Etiqueta Original" labelClassName="whitespace-nowrap" className="w-full sm:w-auto flex-1 min-w-[140px] sm:max-w-[165px]">
                 <select value={form.etiqueta_original || "Não"} onChange={(e) => setField("etiqueta_original", e.target.value)} className={inputCls}>
                   <option value="Não">Não</option>
                   <option value="Sim">Sim</option>
@@ -988,13 +988,13 @@ function CadastroTab({ form, setField, statusPagamento, sla, transp, confs, moti
               </Field>
             </>
           )}
-          <Field label="Situação (tarefa atual) *" className="w-full sm:w-auto flex-1 min-w-[200px] sm:max-w-[280px]">
+          <Field label="Situação (tarefa atual) *" labelClassName="whitespace-nowrap" className="w-full sm:w-auto flex-1 min-w-[200px] sm:max-w-[280px]">
             <select value={form["Situação "]} onChange={(e) => setField("Situação ", e.target.value)} className={inputCls} required><option value="">— Selecionar —</option>{situacaoOpcoes.map((o: string) => <option key={o}>{o}</option>)}</select>
           </Field>
-          <Field label="Status Chamado *" className="w-full sm:w-auto flex-1 min-w-[160px] sm:max-w-[200px]">
+          <Field label="Status Chamado *" labelClassName="whitespace-nowrap" className="w-full sm:w-auto flex-1 min-w-[160px] sm:max-w-[200px]">
             <select value={form["Status Chamado"]} onChange={(e) => setField("Status Chamado", e.target.value)} className={inputCls} required><option value="">— Selecionar —</option>{statusOpcoes.map((o: string) => <option key={o}>{o}</option>)}</select>
           </Field>
-          <Field label="SLA (auto, dias úteis)" className="w-full sm:w-auto flex-1 min-w-[140px] sm:max-w-[170px]"><input value={sla || "—"} readOnly className={inputCls + " bg-slate-50 text-slate-500"} /></Field>
+          <Field label="SLA (auto, dias úteis)" labelClassName="whitespace-nowrap" className="w-full sm:w-auto flex-1 min-w-[165px] sm:max-w-[190px]"><input value={sla || "—"} readOnly className={inputCls + " bg-slate-50 text-slate-500"} /></Field>
         </div>
       </section>
       {tabela !== "recall" && tabela !== "gato" && (

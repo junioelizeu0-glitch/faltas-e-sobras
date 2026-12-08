@@ -346,20 +346,20 @@ const AgingTooltip = ({ active, payload, label }: any) => {
 };
 
 const CustomSlaGreenLabel = (props: any) => {
-  const { x, y, width, height, value, payload } = props;
-  const rowData = payload || {};
-  const noPrazo = value ?? rowData['No Prazo'] ?? 0;
-  const foraPrazo = rowData['Fora do Prazo'] ?? 0;
-  const total = rowData['Total'] ?? (noPrazo + foraPrazo);
+  const { x, y, width, height, value, payload, rowData: explicitRow } = props;
+  const rowData = explicitRow || payload || {};
+  const noPrazo = Number(value ?? rowData['No Prazo'] ?? 0);
+  const foraPrazo = Number(rowData['Fora do Prazo'] ?? 0);
+  const total = Number(rowData['Total'] ?? (noPrazo + foraPrazo));
 
   if (noPrazo <= 0 || total <= 0 || width == null || width < 12) return null;
 
   const pct = Math.round((noPrazo / total) * 100);
 
   let text = `${noPrazo} (${pct}%)`;
-  if (width < 75 && width >= 35) {
+  if (width < 46 && width >= 28) {
     text = `${pct}%`;
-  } else if (width < 35) {
+  } else if (width < 28) {
     text = `${noPrazo}`;
   }
 
@@ -369,7 +369,7 @@ const CustomSlaGreenLabel = (props: any) => {
       y={y + height / 2 + 4}
       fill="#ffffff"
       textAnchor="middle"
-      fontSize={width < 50 ? 10 : 11}
+      fontSize={width < 60 ? 10 : 11}
       fontWeight="bold"
       className="select-none pointer-events-none"
     >
@@ -379,11 +379,11 @@ const CustomSlaGreenLabel = (props: any) => {
 };
 
 const CustomSlaRedLabel = (props: any) => {
-  const { x, y, width, height, value, payload } = props;
-  const rowData = payload || {};
-  const foraPrazo = value ?? rowData['Fora do Prazo'] ?? 0;
-  const noPrazo = rowData['No Prazo'] ?? 0;
-  const total = rowData['Total'] ?? (noPrazo + foraPrazo);
+  const { x, y, width, height, value, payload, rowData: explicitRow } = props;
+  const rowData = explicitRow || payload || {};
+  const foraPrazo = Number(value ?? rowData['Fora do Prazo'] ?? 0);
+  const noPrazo = Number(rowData['No Prazo'] ?? 0);
+  const total = Number(rowData['Total'] ?? (noPrazo + foraPrazo));
 
   if (foraPrazo <= 0 || total <= 0 || width == null) return null;
 
@@ -407,9 +407,9 @@ const CustomSlaRedLabel = (props: any) => {
   }
 
   let text = `${foraPrazo} (${pctRed}%)`;
-  if (width < 75 && width >= 35) {
+  if (width < 46 && width >= 28) {
     text = `${pctRed}%`;
-  } else if (width < 35) {
+  } else if (width < 28) {
     text = `${foraPrazo}`;
   }
 
@@ -419,7 +419,7 @@ const CustomSlaRedLabel = (props: any) => {
       y={y + height / 2 + 4}
       fill="#ffffff"
       textAnchor="middle"
-      fontSize={width < 50 ? 10 : 11}
+      fontSize={width < 60 ? 10 : 11}
       fontWeight="bold"
       className="select-none pointer-events-none"
     >
@@ -429,14 +429,14 @@ const CustomSlaRedLabel = (props: any) => {
 };
 
 const CustomSlaTotalLabel = (props: any) => {
-  const { x, y, width, height, payload } = props;
-  const rowData = payload || {};
-  const total = rowData['Total'] ?? 0;
+  const { x, y, width, height, payload, rowData: explicitRow } = props;
+  const rowData = explicitRow || payload || {};
+  const total = Number(rowData['Total'] ?? 0);
 
   if (total <= 0 || x == null || width == null) return null;
 
-  const foraPrazo = rowData['Fora do Prazo'] ?? 0;
-  const labelOffset = foraPrazo > 0 && width < 32 ? 58 : 8;
+  const foraPrazo = Number(rowData['Fora do Prazo'] ?? 0);
+  const labelOffset = foraPrazo > 0 && width < 32 ? 64 : 10;
 
   return (
     <text
@@ -498,7 +498,7 @@ function SlaComparativoChart({ rawSlaData, totalChamados, totalPagosQtd, onOpenM
         <BarChart
           layout="vertical"
           data={chartData}
-          margin={{ top: 10, right: 90, left: 10, bottom: 0 }}
+          margin={{ top: 10, right: 115, left: 10, bottom: 0 }}
           onClick={(e: any) => {
             if (!e || !e.activeLabel) return;
             if (e.activeLabel === 'SLA do Chamado') onOpenModal('SLA DO CHAMADO');
@@ -529,7 +529,12 @@ function SlaComparativoChart({ rawSlaData, totalChamados, totalPagosQtd, onOpenM
             barSize={34}
             style={{ cursor: 'pointer' }}
           >
-            <LabelList dataKey="No Prazo" content={<CustomSlaGreenLabel />} />
+            <LabelList
+              dataKey="No Prazo"
+              content={(props: any) => (
+                <CustomSlaGreenLabel {...props} rowData={chartData[props.index]} />
+              )}
+            />
           </Bar>
           <Bar
             dataKey="Fora do Prazo"
@@ -539,8 +544,18 @@ function SlaComparativoChart({ rawSlaData, totalChamados, totalPagosQtd, onOpenM
             radius={[0, 6, 6, 0]}
             style={{ cursor: 'pointer' }}
           >
-            <LabelList dataKey="Fora do Prazo" content={<CustomSlaRedLabel />} />
-            <LabelList dataKey="Total" content={<CustomSlaTotalLabel />} />
+            <LabelList
+              dataKey="Fora do Prazo"
+              content={(props: any) => (
+                <CustomSlaRedLabel {...props} rowData={chartData[props.index]} />
+              )}
+            />
+            <LabelList
+              dataKey="Total"
+              content={(props: any) => (
+                <CustomSlaTotalLabel {...props} rowData={chartData[props.index]} />
+              )}
+            />
           </Bar>
         </BarChart>
       </ResponsiveContainer>
