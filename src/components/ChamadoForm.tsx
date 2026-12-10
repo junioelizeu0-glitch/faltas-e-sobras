@@ -205,11 +205,44 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
           codigo_separador: String(c.codigo_separador ?? ""),
           etiqueta_original: c.etiqueta_original || "Não",
         });
-        setRefs((res.referencias || []).map((r: any) => ({
+        const loadedRefs: Referencia[] = (res.referencias || []).map((r: any) => ({
           id: r.id, referencia: r.referencia || "", cor: r.cor || "",
           descricao: r.descricao || "", fornecedor: r.fornecedor || "",
           tamanho: r.tamanho || "", quantidade: r.quantidade != null ? String(r.quantidade) : "",
-        })));
+        }));
+        setRefs(loadedRefs);
+        if (tabela === "gato") {
+          loadedRefs.forEach((item, idx) => {
+            if (item.referencia.trim() && !item.fornecedor.trim()) {
+              searchProdutosFn({ data: { q: item.referencia.trim() } })
+                .then((list: any) => {
+                  const arr = Array.isArray(list) ? list : [];
+                  const match =
+                    arr.find(
+                      (p) =>
+                        String(p.referencia || "").trim().toLowerCase() === item.referencia.trim().toLowerCase() &&
+                        (!item.cor || String(p.cor || "").trim().toLowerCase() === item.cor.trim().toLowerCase()),
+                    ) ||
+                    arr.find((p) => String(p.referencia || "").trim().toLowerCase() === item.referencia.trim().toLowerCase());
+                  if (match) {
+                    setRefs((prev) =>
+                      prev.map((row, rIdx) =>
+                        rIdx === idx
+                          ? {
+                              ...row,
+                              cor: row.cor || match.cor || "",
+                              descricao: row.descricao || match.descricao || "",
+                              fornecedor: row.fornecedor || match.nome_parceiro || "",
+                            }
+                          : row,
+                      ),
+                    );
+                  }
+                })
+                .catch(() => {});
+            }
+          });
+        }
         setEtapas((res.etapas || []).map((e: any) => ({
           id: e.id, tarefa_id: e.tarefa_id || null, nome_tarefa: e.nome_tarefa || "",
           dias_uteis_previsto: e.dias_uteis_previsto, dt_inicio: e.dt_inicio || "", dt_fim: e.dt_fim || "",
@@ -320,22 +353,52 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
     setRefs((p) => p.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
 
   const searchProdutosFn = useServerFn(searchProdutos);
-  const buscarProduto = async (idx: number) => {
-    const r = refs[idx]; if (!r?.referencia) return;
-    try {
-      const list: any[] = await searchProdutosFn({ data: { q: r.referencia } }) as any;
-      const match = list.find(
-        (p) => String(p.referencia).toLowerCase() === r.referencia.toLowerCase() && (!r.cor || String(p.cor).toLowerCase() === r.cor.toLowerCase())
-      ) || list[0];
-      if (match) {
-        setRef(idx, {
-          referencia: match.referencia,
-          cor: r.cor || match.cor || "",
-          descricao: match.descricao || "",
-          fornecedor: match.nome_parceiro || "",
-        });
+  const buscarProduto = async (
+    idx: number,
+    refOverride?: string,
+    opts?: { forceFirst?: boolean },
+  ) => {
+    const r = refs[idx];
+    const query = (refOverride ?? r?.referencia ?? "").trim();
+    if (!query) {
+      if (tabela === "gato") {
+        setRef(idx, { fornecedor: "" });
       }
-    } catch (e) { /* silent */ }
+      return;
+    }
+    try {
+      const list: any[] = (await searchProdutosFn({ data: { q: query } })) as any;
+      const corAtual = (r?.cor || "").trim().toLowerCase();
+      const exact =
+        list.find(
+          (p) =>
+            String(p.referencia || "").trim().toLowerCase() === query.toLowerCase() &&
+            (!corAtual || String(p.cor || "").trim().toLowerCase() === corAtual),
+        ) ||
+        list.find(
+          (p) => String(p.referencia || "").trim().toLowerCase() === query.toLowerCase(),
+        );
+      const match = exact || (opts?.forceFirst ? list[0] : null);
+      if (match) {
+        setRefs((prev) =>
+          prev.map((row, i) =>
+            i === idx
+              ? {
+                  ...row,
+                  referencia: opts?.forceFirst ? match.referencia : row.referencia,
+                  cor: match.cor || row.cor || "",
+                  descricao: match.descricao || row.descricao || "",
+                  fornecedor: match.nome_parceiro || "",
+                }
+              : row,
+          ),
+        );
+      } else if (tabela === "gato" && !opts?.forceFirst) {
+        setRef(idx, { fornecedor: "" });
+      }
+    } catch {
+      /* silent */
+    }
   };
 
 
@@ -436,15 +499,7 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
       },
       referencias: tabela === "recall"
         ? (form.Referencia?.trim() ? [{ referencia: form.Referencia.trim() }] : [])
-        : tabela === "gato"
-          ? (form.Referencia?.trim() || form.Tamanho?.trim()
-            ? [{
-              referencia: form.Referencia?.trim() || "",
-              tamanho: form.Tamanho?.trim() || "",
-              quantidade: refs[0]?.quantidade || "1",
-            }]
-            : [])
-          : refs.map((r) => ({
+        : refs.map((r) => ({
             referencia: r.referencia, cor: r.cor, descricao: r.descricao,
             fornecedor: r.fornecedor, tamanho: r.tamanho, quantidade: r.quantidade,
           })),
@@ -652,8 +707,10 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
           <div className="flex items-center gap-1 overflow-x-auto hide-scrollbar">
             {[
               { k: "cadastro", label: "Cadastro" },
-              ...(tabela !== "recall" && tabela !== "gato" ? [
+              ...(tabela !== "recall" ? [
                 { k: "referencias", label: `Referências (${refs.length})` },
+              ] : []),
+              ...(tabela !== "recall" && tabela !== "gato" ? [
                 { k: "etapas", label: `Etapas (${etapas.length})` },
               ] : []),
             ].map((t) => (
@@ -705,10 +762,12 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
               situacaoOpcoes={situacaoOpcoes} statusOpcoes={statusOpcoes} cdOpcoes={cdOpcoes}
             />
           )}
-          {tabela !== "recall" && tabela !== "gato" && tab === "referencias" && (
+          {tabela !== "recall" && tab === "referencias" && (
             <ReferenciasTab
               refs={refs} setRef={setRef} addRef={addRef} rmRef={rmRef} buscar={buscarProduto}
               onSalvarParcial={() => submit("Referências salvas com sucesso.", { partial: true })} salvando={submitting}
+              fornecedorReadOnly={tabela === "gato"}
+              autoBuscarRef={tabela === "gato"}
             />
           )}
           {tabela !== "recall" && tabela !== "gato" && tab === "etapas" && (
@@ -924,7 +983,7 @@ function CadastroTab({ form, setField, statusPagamento, sla, transp, confs, moti
             </Field>
           )}
           <Field label={isImportacaoNFRecall ? "Valor *" : "Valor"} className="w-full sm:w-auto flex-1 min-w-[120px] sm:max-w-[150px]"><input type="number" step="0.01" value={form._valor} onChange={(e) => setField("_valor", e.target.value.slice(0, 14))} className={inputCls} /></Field>
-          {(tabela === "recall" || tabela === "gato") && (
+          {tabela === "recall" && (
             <Field label={isImportacaoNFRecall ? "Ref *" : "Ref"} className="w-full sm:w-auto flex-1 min-w-[130px] sm:max-w-[160px]">
               <input
                 type="text"
@@ -936,26 +995,15 @@ function CadastroTab({ form, setField, statusPagamento, sla, transp, confs, moti
             </Field>
           )}
           {tabela === "gato" && (
-            <>
-              <Field label="Tamanho" className="w-full sm:w-auto flex-1 min-w-[100px] sm:max-w-[130px]">
-                <input
-                  type="text"
-                  value={form.Tamanho || ""}
-                  onChange={(e) => setField("Tamanho", e.target.value)}
-                  placeholder="Ex: 38"
-                  className={inputCls + " font-medium text-slate-800"}
-                />
-              </Field>
-              <Field label="Código Separador" className="w-full sm:w-auto flex-1 min-w-[130px] sm:max-w-[170px]">
-                <input
-                  type="text"
-                  value={form.codigo_separador || ""}
-                  onChange={(e) => setField("codigo_separador", e.target.value)}
-                  placeholder="Ex: 12345"
-                  className={inputCls + " font-medium text-slate-800"}
-                />
-              </Field>
-            </>
+            <Field label="Código Separador" className="w-full sm:w-auto flex-1 min-w-[130px] sm:max-w-[170px]">
+              <input
+                type="text"
+                value={form.codigo_separador || ""}
+                onChange={(e) => setField("codigo_separador", e.target.value)}
+                placeholder="Ex: 12345"
+                className={inputCls + " font-medium text-slate-800"}
+              />
+            </Field>
           )}
         </div>
       </section>
@@ -1148,12 +1196,62 @@ function ItemEditModal({ title, onClose, onAdd, children }: { title: string; onC
   );
 }
 
-function ReferenciasTab({ refs, setRef, addRef, rmRef, buscar, onSalvarParcial, salvando }: any) {
+function ReferenciasTab({
+  refs,
+  setRef,
+  addRef,
+  rmRef,
+  buscar,
+  onSalvarParcial,
+  salvando,
+  fornecedorReadOnly = false,
+  autoBuscarRef = false,
+}: any) {
   const [editIdx, setEditIdx] = useState<number | null>(null);
+  const debounceTimers = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
+
+  const handleRefChange = (idx: number, val: string) => {
+    if (autoBuscarRef) {
+      if (debounceTimers.current[idx]) clearTimeout(debounceTimers.current[idx]);
+      if (!val.trim()) {
+        setRef(idx, { referencia: val, fornecedor: "" });
+      } else {
+        setRef(idx, { referencia: val });
+        debounceTimers.current[idx] = setTimeout(() => {
+          buscar(idx, val, { forceFirst: false });
+        }, 280);
+      }
+    } else {
+      setRef(idx, { referencia: val });
+    }
+  };
+
+  const handleRefPaste = (idx: number, e: React.ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData("text").trim();
+    if (text) {
+      e.preventDefault();
+      if (debounceTimers.current[idx]) clearTimeout(debounceTimers.current[idx]);
+      setRef(idx, { referencia: text });
+      buscar(idx, text, { forceFirst: true });
+    }
+  };
+
+  const handleRefBlur = (idx: number, r: Referencia) => {
+    const val = (r.referencia || "").trim();
+    if (!val) return;
+    if (autoBuscarRef || !r.descricao) {
+      buscar(idx, val, { forceFirst: false });
+    }
+  };
+
   return (
     <div className="space-y-3">
       <div className="flex justify-between items-center">
-        <p className="text-xs text-slate-500">Adicione uma ou mais referências. Digite a referência e clique em buscar para auto-preencher descrição e fornecedor.</p>
+        <p className="text-xs text-slate-500">
+          {autoBuscarRef
+            ? "Adicione uma ou mais referências. Ao informar a referência, descrição e fornecedor são preenchidos automaticamente."
+            : "Adicione uma ou mais referências. Digite a referência e clique em buscar para auto-preencher descrição e fornecedor."}
+        </p>
         <div className="flex items-center gap-2">
           <button type="button" onClick={addRef} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 rounded-xl transition-colors cursor-pointer shadow-2xs">
             <Plus className="w-3.5 h-3.5" />Adicionar
@@ -1166,29 +1264,37 @@ function ReferenciasTab({ refs, setRef, addRef, rmRef, buscar, onSalvarParcial, 
       {refs.length === 0 && <div className="text-center py-8 text-slate-400 text-sm border border-dashed rounded-lg">Nenhuma referência ainda.</div>}
       <div className="space-y-2 overflow-x-auto pb-2">
         {refs.map((r: Referencia, idx: number) => (
-          <div key={idx} className="min-w-[680px] grid grid-cols-[minmax(140px,1.6fr)_minmax(80px,1fr)_minmax(160px,1.8fr)_minmax(110px,1.2fr)_70px_80px_auto] gap-2 items-end p-3 border border-slate-200 rounded-lg bg-slate-50/50">
+          <div key={idx} className="min-w-[680px] grid grid-cols-[minmax(140px,1.6fr)_minmax(80px,1fr)_minmax(160px,1.8fr)_minmax(130px,1.4fr)_70px_80px_auto] gap-2 items-end p-3 border border-slate-200 rounded-lg bg-slate-50/50">
             <Field label="Referência">
               <div className="flex gap-1">
                 <input
                   value={r.referencia}
-                  onChange={(e) => setRef(idx, { referencia: e.target.value })}
-                  onPaste={(e) => {
-                    const text = e.clipboardData.getData("text").trim();
-                    if (text) {
+                  onChange={(e) => handleRefChange(idx, e.target.value)}
+                  onPaste={(e) => handleRefPaste(idx, e)}
+                  onBlur={() => handleRefBlur(idx, r)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
                       e.preventDefault();
-                      setRef(idx, { referencia: text });
-                      setTimeout(() => buscar(idx), 0);
+                      buscar(idx, r.referencia, { forceFirst: true });
                     }
                   }}
-                  onBlur={() => { if ((r.referencia || "").trim() && !r.descricao) buscar(idx); }}
                   className={inputCls}
                 />
-                <button type="button" onClick={() => buscar(idx)} title="Buscar produto" className="px-2 border border-slate-300 rounded-md hover:bg-slate-100"><Search className="w-4 h-4 text-slate-600" /></button>
+                <button type="button" onClick={() => buscar(idx, r.referencia, { forceFirst: true })} title="Buscar produto" className="h-9 px-2 border border-slate-300 rounded-xl bg-white hover:bg-slate-100 cursor-pointer"><Search className="w-4 h-4 text-slate-600" /></button>
               </div>
             </Field>
             <Field label="Cor"><input value={r.cor} onChange={(e) => setRef(idx, { cor: e.target.value })} className={inputCls} /></Field>
             <Field label="Descrição"><input value={r.descricao} onChange={(e) => setRef(idx, { descricao: e.target.value })} className={inputCls} /></Field>
-            <Field label="Fornecedor"><input value={r.fornecedor} onChange={(e) => setRef(idx, { fornecedor: e.target.value })} className={inputCls} /></Field>
+            <Field label="Fornecedor">
+              <input
+                value={r.fornecedor}
+                readOnly={fornecedorReadOnly}
+                tabIndex={fornecedorReadOnly ? -1 : undefined}
+                placeholder={fornecedorReadOnly ? "Automático pela ref." : undefined}
+                onChange={fornecedorReadOnly ? undefined : (e) => setRef(idx, { fornecedor: e.target.value })}
+                className={inputCls + (fornecedorReadOnly ? " bg-slate-50 text-slate-600 cursor-default" : "")}
+              />
+            </Field>
             <Field label="Tam."><input value={r.tamanho} onChange={(e) => setRef(idx, { tamanho: e.target.value })} className={inputCls} /></Field>
             <Field label="Qtd"><input type="number" value={r.quantidade} onChange={(e) => setRef(idx, { quantidade: e.target.value })} className={inputCls} /></Field>
             <div className="flex items-center gap-1 pb-0.5">
@@ -1201,10 +1307,30 @@ function ReferenciasTab({ refs, setRef, addRef, rmRef, buscar, onSalvarParcial, 
       {editIdx != null && refs[editIdx] && (
         <ItemEditModal title={`Editar referência ${refs[editIdx].referencia || `#${editIdx + 1}`}`} onClose={() => setEditIdx(null)} onAdd={addRef}>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Referência"><input value={refs[editIdx].referencia} onChange={(e) => setRef(editIdx, { referencia: e.target.value })} className={inputCls} /></Field>
+            <Field label="Referência">
+              <div className="flex gap-1">
+                <input
+                  value={refs[editIdx].referencia}
+                  onChange={(e) => handleRefChange(editIdx, e.target.value)}
+                  onPaste={(e) => handleRefPaste(editIdx, e)}
+                  onBlur={() => handleRefBlur(editIdx, refs[editIdx])}
+                  className={inputCls}
+                />
+                <button type="button" onClick={() => buscar(editIdx, refs[editIdx].referencia, { forceFirst: true })} title="Buscar produto" className="h-9 px-2 border border-slate-300 rounded-xl bg-white hover:bg-slate-100 cursor-pointer"><Search className="w-4 h-4 text-slate-600" /></button>
+              </div>
+            </Field>
             <Field label="Cor"><input value={refs[editIdx].cor} onChange={(e) => setRef(editIdx, { cor: e.target.value })} className={inputCls} /></Field>
             <Field label="Descrição" className="col-span-2"><input value={refs[editIdx].descricao} onChange={(e) => setRef(editIdx, { descricao: e.target.value })} className={inputCls} /></Field>
-            <Field label="Fornecedor" className="col-span-2"><input value={refs[editIdx].fornecedor} onChange={(e) => setRef(editIdx, { fornecedor: e.target.value })} className={inputCls} /></Field>
+            <Field label="Fornecedor" className="col-span-2">
+              <input
+                value={refs[editIdx].fornecedor}
+                readOnly={fornecedorReadOnly}
+                tabIndex={fornecedorReadOnly ? -1 : undefined}
+                placeholder={fornecedorReadOnly ? "Preenchido automaticamente pela referência" : undefined}
+                onChange={fornecedorReadOnly ? undefined : (e) => setRef(editIdx, { fornecedor: e.target.value })}
+                className={inputCls + (fornecedorReadOnly ? " bg-slate-50 text-slate-600 cursor-default" : "")}
+              />
+            </Field>
             <Field label="Tamanho"><input value={refs[editIdx].tamanho} onChange={(e) => setRef(editIdx, { tamanho: e.target.value })} className={inputCls} /></Field>
             <Field label="Quantidade"><input type="number" value={refs[editIdx].quantidade} onChange={(e) => setRef(editIdx, { quantidade: e.target.value })} className={inputCls} /></Field>
           </div>
