@@ -9,6 +9,8 @@ import {
 } from "@/lib/cadastros.functions";
 import Pagination from "./Pagination";
 
+const PAGE_SIZE = 30;
+
 export default function CadastroProdutos() {
   const list = useServerFn(listProdutos);
   const up = useServerFn(upsertProduto);
@@ -22,15 +24,15 @@ export default function CadastroProdutos() {
   const [busca, setBusca] = useState("");
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<Partial<Produto> | null>(null);
+  const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const limit = 30;
 
   const load = async () => {
     setLoading(true);
     try {
-      const res: any = await list({ data: { search: busca, limit, offset: page * limit } });
+      const res: any = await list({ data: { search: busca, limit: PAGE_SIZE, offset: page * PAGE_SIZE } });
       setRows(res.rows); setTotal(res.total);
     } finally { setLoading(false); }
   };
@@ -39,13 +41,18 @@ export default function CadastroProdutos() {
 
   const save = async () => {
     if (!editing?.referencia) return;
-    await up({
-      data: {
-        id: editing.id, referencia: editing.referencia!, cor: editing.cor || "",
-        descricao: editing.descricao || "", nome_parceiro: editing.nome_parceiro || "",
-      }
-    });
-    setEditing(null); await load();
+    setSaving(true);
+    try {
+      await up({
+        data: {
+          id: editing.id, referencia: editing.referencia!, cor: editing.cor || "",
+          descricao: editing.descricao || "", nome_parceiro: editing.nome_parceiro || "",
+        }
+      });
+      setEditing(null); await load();
+    } finally {
+      setSaving(false);
+    }
   };
   const remove = async (id: string) => {
     if (!confirm("Remover produto?")) return;
