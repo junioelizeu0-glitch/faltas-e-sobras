@@ -31,6 +31,37 @@ export function isValidRef(ref: any): boolean {
   return true;
 }
 
+export function normalizeMotivoText(motivoRaw: any): string {
+  if (motivoRaw === null || motivoRaw === undefined) return "";
+  return String(motivoRaw).replace(/\s+/g, " ").trim();
+}
+
+/** Identifica tarefas ligadas a solicitação/provisionamento/ressarcimento financeiro. */
+export function isSolicitacaoFinanceiroTarefa(tarefa: any): boolean {
+  const norm = String(tarefa ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  return (
+    norm.includes("provisionamento") ||
+    norm.includes("financeiro") ||
+    norm.includes("programacao ressarcimento") ||
+    norm.includes("realizar ressarcimento")
+  );
+}
+
+/** Extrai a data de emissão da NF considerando os formatos de Faltas, Recall e Gato. */
+export function getRawDtEmissaoNF(row: any): any {
+  if (!row) return "";
+  return (
+    row["Dt Emissão"] ??
+    row["Dt Emissao"] ??
+    row.dt_emissao ??
+    row.dt_fat ??
+    ""
+  );
+}
+
 export function isMotivoErroConferente(motivoRaw: any): boolean {
   if (!motivoRaw) return false;
   const m = String(motivoRaw).toUpperCase().trim();
@@ -298,6 +329,7 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
     let totalRecusadosQtd = 0;
     let totalPendentesQtd = 0;
     let foraSlaQtd = 0;
+    let semMotivoQtd = 0;
 
     let minTempo: number | null = null;
     let maxTempo: number | null = null;
@@ -472,6 +504,7 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
 
     const slaStatusMap: Record<string, number> = {};
     const mensalValoresMap: Record<string, any> = {};
+    const motivoMap: Record<string, any> = {};
 
     filteredData.forEach((item) => {
       const isValValid = isValidValue(item[" Valor "]);
@@ -799,6 +832,37 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
         }
       }
 
+      // Motivos
+      const motivoClean = normalizeMotivoText(item["Motivo"] || item["motivo"]);
+      if (!motivoClean) {
+        semMotivoQtd++;
+      } else {
+        const motivoKey = motivoClean.toLowerCase();
+        if (!motivoMap[motivoKey]) {
+          motivoMap[motivoKey] = {
+            name: motivoClean,
+            qtd: 0,
+            aprovados: 0,
+            recusados: 0,
+            pendentes: 0,
+            valAprovado: 0,
+            valorTotal: 0,
+          };
+        }
+        motivoMap[motivoKey].qtd++;
+        motivoMap[motivoKey].valorTotal += val || 0;
+        if (statusChamado === "Aprovado") {
+          motivoMap[motivoKey].aprovados++;
+          if (!isSemRetorno(item)) {
+            motivoMap[motivoKey].valAprovado += val || 0;
+          }
+        } else if (statusChamado === "Recusado") {
+          motivoMap[motivoKey].recusados++;
+        } else {
+          motivoMap[motivoKey].pendentes++;
+        }
+      }
+
       // Global KPIs
       if (statusChamado === "Aprovado") {
         totalAprovadosQtd++;
@@ -962,6 +1026,7 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
           : 0,
         color: k === "Dentro da SLA" ? "#10b981" : "#f43f5e",
       })).filter((d) => d.value > 0),
+      motivosData: Object.values(motivoMap).sort((a: any, b: any) => b.qtd - a.qtd),
       slaComparativoData: [
         {
           name: "SLA do Chamado",
@@ -992,6 +1057,8 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
         ? Math.trunc((totalRecusadosQtd / filteredData.length) * 1000) / 10
         : 0,
       foraSla: foraSlaQtd,
+      semMotivoQtd,
+      totalComMotivoQtd: Math.max(0, filteredData.length - semMotivoQtd),
       slaCumprido: (slaChamadoDentro + slaChamadoFora) > 0
         ? Math.round((slaChamadoDentro / (slaChamadoDentro + slaChamadoFora)) * 100)
         : 0,

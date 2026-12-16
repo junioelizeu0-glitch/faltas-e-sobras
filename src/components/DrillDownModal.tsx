@@ -11,7 +11,7 @@ import {
   FileText,
   Pencil,
 } from "lucide-react";
-import { getTarefaAtual, parseDataBR, formatarDataBR, parseValorNumeric, formatarMoedaBR } from "@/lib/data-processing";
+import { getTarefaAtual, parseDataBR, formatarDataBR, parseValorNumeric, formatarMoedaBR, getRawDtEmissaoNF } from "@/lib/data-processing";
 import { exportToExcel } from "@/lib/excel-export";
 import { getParceiroByLoja } from "@/lib/lojas.functions";
 import ChamadoForm from "./ChamadoForm";
@@ -145,7 +145,7 @@ export default function DrillDownModal({
         }
         if (col === "NF" || col === "Numero da NF") return row["Nº Nfe"] || row["NF"] || row["nfe"] || "";
         if (col === "Dt Emissão NF") {
-          const parsed = parseDataBR(row["Dt Emissão"] || row.dt_emissao);
+          const parsed = parseDataBR(getRawDtEmissaoNF(row));
           return parsed ? parsed.getTime() : 0;
         }
         if (col.startsWith("Dt ") || col.includes("Dt ") || col.includes("Data")) {
@@ -212,7 +212,7 @@ export default function DrillDownModal({
         } else if (col === "NF" || col === "Numero da NF") {
           val = row["Nº Nfe"] || row["NF"] || row["nfe"] || "";
         } else if (col === "Dt Emissão NF") {
-          val = formatarDataBR(row["Dt Emissão"] || row.dt_emissao);
+          val = formatarDataBR(getRawDtEmissaoNF(row));
         } else if (col.startsWith("Dt ") || col.includes("Dt ") || col.includes("Data")) {
           const cellVal = row[col] ?? row[Object.keys(row).find(
             (k) => k.trim().toLowerCase() === col.trim().toLowerCase()) || ""];
@@ -406,7 +406,7 @@ export default function DrillDownModal({
                       );
                     }
                     if (col === "Dt Emissão NF") {
-                      val = formatarDataBR(row["Dt Emissão"] || row.dt_emissao);
+                      val = formatarDataBR(getRawDtEmissaoNF(row));
                       return (
                         <td key={col} className="p-3 text-slate-500">
                           {val}

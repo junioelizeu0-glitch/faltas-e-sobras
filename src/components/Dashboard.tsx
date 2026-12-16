@@ -11,9 +11,9 @@ import {
   Filter, Brain, Calendar, MapPin, Truck, Users, Activity, FileText, 
   AlertTriangle, Clock, CheckCircle2, XCircle, DollarSign, DownloadCloud, 
   ChevronDown, LayoutDashboard, Settings, History, Store, UserCheck, UserX, Target, AlertCircle, Banknote, ListTodo, PackageX, Search, Loader2, RefreshCcw, MoreVertical, Download, FileSpreadsheet,
-  Plus, BarChart2, LayoutGrid, Menu, ChevronLeft, ChevronRight, Package
+  Plus, BarChart2, LayoutGrid, Menu, ChevronLeft, ChevronRight, Package, Tag
 } from 'lucide-react';
-import { useDashboardData, isValidField, getTarefaAtual, isSemRetorno, parseDataBR, getBusinessDays, isMotivoErroConferente, parseValorNumeric, isValidRef } from '@/lib/data-processing';
+import { useDashboardData, isValidField, getTarefaAtual, isSemRetorno, parseDataBR, getBusinessDays, isMotivoErroConferente, parseValorNumeric, isValidRef, normalizeMotivoText, isSolicitacaoFinanceiroTarefa } from '@/lib/data-processing';
 import NovoChamadoForm from '@/components/NovoChamadoForm';
 import ChamadoForm from '@/components/ChamadoForm';
 import PainelAbertos from '@/components/PainelAbertos';
@@ -864,6 +864,12 @@ const AbaVisaoExecutiva = ({ data, onOpenModal, onEditChamado, tabela = 'faltas'
           </ResponsiveContainer>
         </ChartCard>
       </div>
+
+      {tabela !== 'recall' && tabela !== 'gato' && (
+        <div className="mt-6">
+          <AbaMotivos data={data} onOpenModal={onOpenModal} />
+        </div>
+      )}
 
     <div className="grid grid-cols-1 gap-6 mt-6">
       <ChartCard
@@ -1806,6 +1812,296 @@ const AbaConferentes = ({ mode, data, onOpenModal }: { mode: 'geral'; data: any;
   return <PodioRankingConferentes data={data} onOpenModal={onOpenModal} />;
 };
 
+const CustomTooltipMotivo = ({ active, payload, totalChamados }: any) => {
+  if (!active || !payload || !payload.length) return null;
+  const item = payload[0]?.payload;
+  if (!item) return null;
+  const pct = totalChamados > 0 ? ((item.qtd / totalChamados) * 100).toFixed(1).replace('.', ',') : '0,0';
+
+  return (
+    <div className="bg-slate-900/95 text-white p-3 rounded-xl shadow-xl text-xs border border-slate-700/60 max-w-xs">
+      <p className="font-bold text-emerald-300 border-b border-slate-700/80 pb-1.5 mb-2 break-words">
+        {item.name}
+      </p>
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-slate-300">Total de chamados:</span>
+          <span className="font-bold text-white">{formatNum(item.qtd)} ({pct}%)</span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-emerald-400">Aprovados:</span>
+          <span className="font-semibold">{formatNum(item.aprovados || 0)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-rose-400">Recusados:</span>
+          <span className="font-semibold">{formatNum(item.recusados || 0)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-slate-300">Valor aprovado:</span>
+          <span className="font-semibold text-emerald-300">{formatCurrency(item.valAprovado || 0)}</span>
+        </div>
+      </div>
+      <p className="text-[10px] text-slate-400 mt-2 italic">Clique para ver os chamados deste motivo.</p>
+    </div>
+  );
+};
+
+const AbaMotivos = ({ data, onOpenModal }: { data: any; onOpenModal: (type: string, customData?: any[]) => void }) => {
+  const [buscaMotivo, setBuscaMotivo] = useState('');
+  const motivosAll: any[] = data?.charts?.motivosData || [];
+  const totalChamados = Number(data?.kpis?.totalChamados || 0);
+  const semMotivoQtd = Number(data?.kpis?.semMotivoQtd || 0);
+  const totalComMotivoQtd = Number(data?.kpis?.totalComMotivoQtd || 0);
+
+  const motivosFiltrados = useMemo(() => {
+    const q = buscaMotivo.trim().toLowerCase();
+    if (!q) return motivosAll;
+    return motivosAll.filter((m) => String(m.name || '').toLowerCase().includes(q));
+  }, [motivosAll, buscaMotivo]);
+
+  const topChartData = useMemo(() => {
+    return motivosAll.slice(0, 10).map((m) => ({
+      ...m,
+      shortName: m.name.length > 34 ? `${m.name.slice(0, 32)}...` : m.name,
+    }));
+  }, [motivosAll]);
+
+  const principalMotivo = motivosAll[0];
+
+  const abrirMotivo = (motivoNome: string) => {
+    if (!motivoNome) return;
+    onOpenModal(`MOTIVO - ${motivoNome}`);
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      {/* KPIs de Motivos */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          title="Chamados com Motivo"
+          value={formatNum(totalComMotivoQtd)}
+          subtitle={totalChamados > 0 ? `${((totalComMotivoQtd / totalChamados) * 100).toFixed(1).replace('.', ',')}% do total filtrado` : 'No período'}
+          icon={Tag}
+          colorClass="emerald"
+        />
+        <KpiCard
+          title="Motivos Distintos"
+          value={formatNum(motivosAll.length)}
+          subtitle="Motivos registrados no filtro"
+          icon={ListTodo}
+          colorClass="indigo"
+        />
+        <KpiCard
+          onClick={principalMotivo ? () => abrirMotivo(principalMotivo.name) : undefined}
+          title="Motivo Mais Frequente"
+          value={principalMotivo ? formatNum(principalMotivo.qtd) : '0'}
+          subtitle={principalMotivo ? principalMotivo.name : 'Sem motivo registrado'}
+          icon={Activity}
+          colorClass="amber"
+        />
+        <KpiCard
+          onClick={semMotivoQtd > 0 ? () => abrirMotivo('Sem motivo informado') : undefined}
+          title="Sem Motivo Informado"
+          value={formatNum(semMotivoQtd)}
+          subtitle={semMotivoQtd > 0 ? 'Clique para visualizar chamados' : 'Todos preenchidos'}
+          icon={AlertCircle}
+          colorClass="slate"
+        />
+      </div>
+
+      {/* Gráfico + Tabela Clicável */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <ChartCard
+          title="Top 10 Motivos (Total de Chamados)"
+          desc="Clique na barra ou no motivo para abrir os chamados relacionados"
+        >
+          {topChartData.length === 0 ? (
+            <div className="flex items-center justify-center h-[320px] text-xs text-slate-400">
+              Nenhum chamado com motivo informado no filtro atual.
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={Math.max(300, topChartData.length * 36 + 30)}>
+              <BarChart
+                layout="vertical"
+                data={topChartData}
+                margin={{ top: 8, right: 68, left: 8, bottom: 8 }}
+                onClick={(e: any) => {
+                  const idx = e?.activeTooltipIndex;
+                  const clicked =
+                    (typeof idx === 'number' && topChartData[idx]?.name) ||
+                    e?.activePayload?.[0]?.payload?.name;
+                  if (clicked) abrirMotivo(clicked);
+                }}
+              >
+                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
+                <XAxis type="number" hide />
+                <YAxis
+                  dataKey="shortName"
+                  type="category"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 11, fill: '#334155', fontWeight: 600 }}
+                  width={180}
+                  style={{ cursor: 'pointer' }}
+                  onClick={(val: any) => {
+                    const row = topChartData.find((m) => m.shortName === val?.value || m.name === val?.value);
+                    if (row?.name) abrirMotivo(row.name);
+                  }}
+                />
+                <Tooltip
+                  cursor={{ fill: '#f0fdf4' }}
+                  content={<CustomTooltipMotivo totalChamados={totalChamados} />}
+                />
+                <Bar
+                  dataKey="qtd"
+                  name="Chamados"
+                  fill="#059669"
+                  radius={[0, 6, 6, 0]}
+                  barSize={22}
+                  style={{ cursor: 'pointer' }}
+                  onClick={(barData: any) => {
+                    const nome = barData?.name || barData?.payload?.name;
+                    if (nome) abrirMotivo(nome);
+                  }}
+                >
+                  <LabelList
+                    dataKey="qtd"
+                    position="right"
+                    fill="#334155"
+                    fontSize={11}
+                    fontWeight="bold"
+                    formatter={(val: any) => {
+                      const n = Number(val || 0);
+                      const pct = totalChamados > 0 ? Math.round((n / totalChamados) * 100) : 0;
+                      return `${n} (${pct}%)`;
+                    }}
+                  />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </ChartCard>
+
+        <ChartCard
+          title="Chamados por Motivo (Detalhamento Completo)"
+          desc="Clique em qualquer motivo abaixo para abrir os chamados relacionados"
+          onDownloadExcel={() => {
+            const rows = [
+              ...motivosAll.map((m) => ({
+                Motivo: m.name,
+                'Total de Chamados': m.qtd,
+                '% do Total': totalChamados > 0 ? Number(((m.qtd / totalChamados) * 100).toFixed(1)) : 0,
+                Aprovados: m.aprovados || 0,
+                Recusados: m.recusados || 0,
+                Pendentes: m.pendentes || 0,
+                'Valor Aprovado': m.valAprovado || 0,
+              })),
+              ...(semMotivoQtd > 0
+                ? [{
+                    Motivo: 'Sem motivo informado',
+                    'Total de Chamados': semMotivoQtd,
+                    '% do Total': totalChamados > 0 ? Number(((semMotivoQtd / totalChamados) * 100).toFixed(1)) : 0,
+                    Aprovados: '',
+                    Recusados: '',
+                    Pendentes: '',
+                    'Valor Aprovado': '',
+                  }]
+                : []),
+            ];
+            exportToExcel(rows, {
+              filename: `Chamados_por_Motivo_${new Date().toISOString().slice(0, 10)}.xlsx`,
+              sheetName: 'Motivos',
+            });
+          }}
+        >
+          <div className="space-y-3">
+            <div className="relative">
+              <input
+                type="text"
+                value={buscaMotivo}
+                onChange={(e) => setBuscaMotivo(e.target.value)}
+                placeholder="Filtrar motivo..."
+                className="w-full rounded-xl border border-slate-200 bg-white pl-3.5 pr-9 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              />
+              <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            <div className="overflow-x-auto max-h-[360px] rounded-xl border border-slate-200/70">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50/90 text-slate-500 uppercase text-[10px] font-semibold tracking-wider sticky top-0 z-10 border-b border-slate-200">
+                  <tr>
+                    <th className="px-4 py-3">Motivo</th>
+                    <th className="px-3 py-3 text-center whitespace-nowrap">Total</th>
+                    <th className="px-3 py-3 text-center whitespace-nowrap">%</th>
+                    <th className="px-3 py-3 text-center whitespace-nowrap">Aprov.</th>
+                    <th className="px-3 py-3 text-center whitespace-nowrap">Recus.</th>
+                    <th className="px-4 py-3 text-right whitespace-nowrap">Val. Aprovado</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {motivosFiltrados.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                        Nenhum motivo encontrado para o filtro informado.
+                      </td>
+                    </tr>
+                  ) : (
+                    motivosFiltrados.map((m, idx) => {
+                      const pct = totalChamados > 0 ? ((m.qtd / totalChamados) * 100).toFixed(1).replace('.', ',') : '0,0';
+                      return (
+                        <tr
+                          key={`${m.name}-${idx}`}
+                          onClick={() => abrirMotivo(m.name)}
+                          title="Clique para ver os chamados deste motivo"
+                          className="hover:bg-emerald-50/50 transition-colors cursor-pointer"
+                        >
+                          <td className="px-4 py-3 font-medium text-slate-800">
+                            <span className="line-clamp-2" title={m.name}>{m.name}</span>
+                          </td>
+                          <td className="px-3 py-3 text-center whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                              {formatNum(m.qtd)}
+                            </span>
+                          </td>
+                          <td className="px-3 py-3 text-center text-slate-600 font-semibold whitespace-nowrap">{pct}%</td>
+                          <td className="px-3 py-3 text-center text-emerald-700 font-semibold whitespace-nowrap">{formatNum(m.aprovados || 0)}</td>
+                          <td className="px-3 py-3 text-center text-rose-600 font-semibold whitespace-nowrap">{formatNum(m.recusados || 0)}</td>
+                          <td className="px-4 py-3 text-right font-semibold text-slate-700 whitespace-nowrap">{formatCurrency(m.valAprovado || 0)}</td>
+                        </tr>
+                      );
+                    })
+                  )}
+                  {semMotivoQtd > 0 && (!buscaMotivo.trim() || 'sem motivo informado'.includes(buscaMotivo.trim().toLowerCase())) && (
+                    <tr
+                      onClick={() => abrirMotivo('Sem motivo informado')}
+                      title="Clique para ver chamados sem motivo informado"
+                      className="hover:bg-slate-100/70 transition-colors cursor-pointer bg-slate-50/50"
+                    >
+                      <td className="px-4 py-3 font-medium text-slate-500 italic">Sem motivo informado</td>
+                      <td className="px-3 py-3 text-center whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                          {formatNum(semMotivoQtd)}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 text-center text-slate-500 font-semibold whitespace-nowrap">
+                        {totalChamados > 0 ? `${((semMotivoQtd / totalChamados) * 100).toFixed(1).replace('.', ',')}%` : '0,0%'}
+                      </td>
+                      <td className="px-3 py-3 text-center text-slate-400">—</td>
+                      <td className="px-3 py-3 text-center text-slate-400">—</td>
+                      <td className="px-4 py-3 text-right text-slate-400">—</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </ChartCard>
+      </div>
+    </div>
+  );
+};
+
 const AbaReferenciasFornecedores = ({
   rawData,
   onOpenModal,
@@ -2378,7 +2674,7 @@ export default function Dashboard() {
   const { kpis, filterOptions, isLoading, isRefetching, error, refetch, rawData } = useDashboardData(activeFilters, tabelaAtual);
   
   useEffect(() => {
-    if (tabelaAtual === 'recall' && (activeTab === 'transp_geral' || activeTab === 'conf_geral')) {
+    if ((tabelaAtual === 'recall' || tabelaAtual === 'gato') && (activeTab === 'transp_geral' || activeTab === 'conf_geral' || activeTab === 'motivos')) {
       setActiveTab('executivo');
     }
   }, [tabelaAtual, activeTab]);
@@ -2546,6 +2842,16 @@ export default function Dashboard() {
       raw = raw.filter((d:any) => (d['CD']||'') === cdInfo);
       cols = ['Chamado', 'Loja', 'CD', 'Status', 'Dt Abertura'];
       title = `Detalhamento de Chamados - CD ${cdInfo}`;
+    } else if (type.startsWith('MOTIVO - ')) {
+      const motivoInfo = type.replace('MOTIVO - ', '').trim();
+      const isSemMotivo = motivoInfo.toLowerCase() === 'sem motivo informado';
+      raw = raw.filter((d: any) => {
+        const m = normalizeMotivoText(d['Motivo'] || d['motivo']);
+        if (isSemMotivo) return !m;
+        return m.toLowerCase() === motivoInfo.toLowerCase();
+      });
+      cols = ['Chamado', 'Loja', 'CD', 'Motivo', 'Valor', 'Status Chamado', 'Tarefa Atual', 'Dt Abertura', 'Dt Finalização'];
+      title = `Detalhamento - Motivo: ${motivoInfo}`;
     } else if (type.startsWith('ETAPA - ')) {
       const etapaInfo = type.replace('ETAPA - ', '');
       raw = raw.filter((d:any) => {
@@ -2583,7 +2889,7 @@ export default function Dashboard() {
             'CNPJ',
           ];
         } else {
-          if (etapaNorm.includes('provisionamento financeiro')) {
+          if (isSolicitacaoFinanceiroTarefa(etapaInfo)) {
             cols = ['Chamado', 'Loja', 'Tipo', 'CD', 'NF', 'Dt Emissão NF', 'Valor', 'Dt Abertura', 'SLA', 'Tarefa Atual'];
           } else {
             cols = ['Chamado', 'Loja', 'CD', 'NF', 'Tarefa Atual', 'Status', 'Valor', 'Dt Abertura', 'SLA'];
@@ -2837,7 +3143,8 @@ export default function Dashboard() {
     if (tabelaAtual !== 'recall' && tabelaAtual !== 'gato') {
       list.push(
         { id: 'transp_geral', label: 'Transportadoras', icon: Truck },
-        { id: 'conf_geral', label: 'Conferentes', icon: Users }
+        { id: 'conf_geral', label: 'Conferentes', icon: Users },
+        { id: 'motivos', label: 'Motivos', icon: Tag }
       );
     }
     return list;
@@ -2872,6 +3179,7 @@ export default function Dashboard() {
       case 'referencias': return <AbaReferenciasFornecedores rawData={kpis?.filteredData || rawData} onOpenModal={handleOpenModal} tabela={tabelaAtual} />;
       case 'transp_geral': return <AbaTransportadoras mode="geral" data={passData} onOpenModal={handleOpenModal} />;
       case 'conf_geral': return <AbaConferentes mode="geral" data={passData} onOpenModal={handleOpenModal} />;
+      case 'motivos': return <AbaMotivos data={passData} onOpenModal={handleOpenModal} />;
       default: return <AbaVisaoExecutiva data={passData} onOpenModal={handleOpenModal} tabela={tabelaAtual} onEditChamado={(id: string) => id && setEditingReportChamadoId(String(id))} />;
     }
   };

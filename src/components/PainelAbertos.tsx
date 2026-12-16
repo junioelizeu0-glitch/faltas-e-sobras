@@ -7,7 +7,7 @@ import {
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LabelList
 } from "recharts";
-import { parseDataBR, getBusinessDays, parseValorNumeric, formatarMoedaBR } from "@/lib/data-processing";
+import { parseDataBR, getBusinessDays, parseValorNumeric, formatarMoedaBR, isSolicitacaoFinanceiroTarefa, getRawDtEmissaoNF } from "@/lib/data-processing";
 import ChamadoForm from "./ChamadoForm";
 import ErrorBoundary from "./ErrorBoundary";
 import { listLojas, getParceiroByLoja, type Loja } from "@/lib/lojas.functions";
@@ -264,6 +264,7 @@ export default function PainelAbertos({ rawData, isLoading, error, onChanged, ta
           tarefa: (String(r["Situação "] ?? r["Situação"] ?? r.situacao ?? "").trim()) || "Monitoramento",
           status: r["Status Chamado"] || "Em Aberto",
           dtAbertura: r["Dt Abertura"],
+          dtEmissao: getRawDtEmissaoNF(r),
           dias,
           alerta,
           valor: parseValorNumeric(r[" Valor "] || r.valor || r.Valor),
@@ -350,6 +351,9 @@ export default function PainelAbertos({ rawData, isLoading, error, onChanged, ta
 
       if (r.raw?.NF || r.raw?.["Nº NF"] || r.raw?.nf) {
         rowObj["Nº NF"] = r.raw.NF || r.raw["Nº NF"] || r.raw.nf;
+      }
+      if (r.dtEmissao || isSolicitacaoFinanceiroTarefa(r.tarefa)) {
+        rowObj["Dt Emissão NF"] = fmtBR(r.dtEmissao);
       }
       if (r.raw?.Transportadora || r.raw?.transportadora) {
         rowObj["Transportadora"] = r.raw.Transportadora || r.raw.transportadora;
@@ -1175,6 +1179,9 @@ export default function PainelAbertos({ rawData, isLoading, error, onChanged, ta
             </div>
 
             {/* Tabela do Modal Pré-Lista com Rolagem Limpa */}
+            {(() => {
+              const showDtEmissaoInDrill = filteredDrillRows.some((r) => isSolicitacaoFinanceiroTarefa(r.tarefa)) || drillRows.some((r) => isSolicitacaoFinanceiroTarefa(r.tarefa));
+              return (
             <div className="flex-1 overflow-y-auto overflow-x-auto px-4 sm:px-6 pb-6 pt-0">
               <table className="w-full text-left text-xs border-collapse min-w-[760px]">
                 <thead className="sticky top-0 z-20 bg-slate-100 shadow-2xs">
@@ -1184,6 +1191,9 @@ export default function PainelAbertos({ rawData, isLoading, error, onChanged, ta
                     <th className="sticky top-0 z-20 bg-slate-100 px-3 py-2 text-center text-slate-700 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200">Tipo Loja</th>
                     <th className="sticky top-0 z-20 bg-slate-100 px-3 py-2 text-slate-700 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200">CD</th>
                     <th className="sticky top-0 z-20 bg-slate-100 px-3 py-2 text-slate-700 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200">Dt Abertura</th>
+                    {showDtEmissaoInDrill && (
+                      <th className="sticky top-0 z-20 bg-slate-100 px-3 py-2 text-slate-700 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200">Dt Emissão NF</th>
+                    )}
                     <th className="sticky top-0 z-20 bg-slate-100 px-3 py-2 text-right text-slate-700 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200">Dias Úteis</th>
                     <th className="sticky top-0 z-20 bg-slate-100 px-3 py-2 text-slate-700 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200">Status</th>
                     <th className="sticky top-0 z-20 bg-slate-100 px-3 py-2 text-slate-700 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200">Tarefa Atual</th>
@@ -1194,7 +1204,7 @@ export default function PainelAbertos({ rawData, isLoading, error, onChanged, ta
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {filteredDrillRows.length === 0 && (
                     <tr>
-                      <td colSpan={10} className="py-10 text-center text-slate-400">
+                      <td colSpan={showDtEmissaoInDrill ? 11 : 10} className="py-10 text-center text-slate-400">
                         Nenhum chamado encontrado para este filtro.
                       </td>
                     </tr>
@@ -1221,6 +1231,11 @@ export default function PainelAbertos({ rawData, isLoading, error, onChanged, ta
                       <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
                         {fmtBR(r.dtAbertura)}
                       </td>
+                      {showDtEmissaoInDrill && (
+                        <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
+                          {fmtBR(r.dtEmissao)}
+                        </td>
+                      )}
                       <td className="px-3 py-2.5 text-right font-mono font-bold text-slate-800">
                         {r.dias}d
                       </td>
@@ -1250,6 +1265,8 @@ export default function PainelAbertos({ rawData, isLoading, error, onChanged, ta
                 </tbody>
               </table>
             </div>
+              );
+            })()}
 
             {/* Rodapé do Modal */}
             <div className="shrink-0 px-6 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-end">
