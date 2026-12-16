@@ -233,11 +233,12 @@ export function getTarefaAtual(item: any): string {
   return key ? String(item[key] || "") : "";
 }
 
-export function isSemRetorno(item: any): boolean {
+export function isSemRetorno(item: any, allowAnyStatus = false): boolean {
   if (!item) return false;
 
   const statusChamadoRaw = String(item["Status Chamado"] || "").toLowerCase().trim();
-  if (statusChamadoRaw !== "aprovado") return false;
+  if (!allowAnyStatus && statusChamadoRaw !== "aprovado") return false;
+  if (statusChamadoRaw === "recusado" || statusChamadoRaw === "cancelado") return false;
 
   const tarefa = getTarefaAtual(item).toLowerCase();
   if (!tarefa.includes("sem retorno")) return false;
@@ -247,6 +248,50 @@ export function isSemRetorno(item: any): boolean {
 
   const dtFin = parseDataBR(dtFinRaw);
   return dtFin !== null;
+}
+
+/** Resolve regras de elegibilidade financeira, pagamento e finalização por módulo. */
+export function resolveChamadoMetricsFlags(item: any, isGato: boolean) {
+  const statusChamadoRaw = String(item?.["Status Chamado"] || "").toLowerCase().trim();
+  const statusChamado =
+    statusChamadoRaw === "aprovado"
+      ? "Aprovado"
+      : statusChamadoRaw === "recusado"
+        ? "Recusado"
+        : statusChamadoRaw === "cancelado" || statusChamadoRaw === "finalizado"
+          ? "Outros"
+          : "Pendente";
+  const dtFin = parseDataBR(item?.["Dt Finalização"]);
+  const dtPag = parseDataBR(item?.["Dt Pagamento"]);
+  const hasDtFin = Boolean(dtFin && !isNaN(dtFin.getTime()));
+  const hasDtPag = Boolean(dtPag && !isNaN(dtPag.getTime()));
+  const statusPagamentoNorm = String(item?.["Status Pagamento"] || "").toLowerCase().trim();
+  const semRetorno = isSemRetorno(item, isGato);
+
+  const isValorEligible = isGato
+    ? !semRetorno && statusChamadoRaw !== "recusado" && statusChamadoRaw !== "cancelado"
+    : statusChamado === "Aprovado" && !semRetorno;
+
+  const isPago = isGato
+    ? isValorEligible && (statusPagamentoNorm === "pago" || hasDtPag)
+    : isValorEligible && statusPagamentoNorm === "pago" && hasDtPag;
+
+  const isFinalizado = isGato
+    ? statusChamadoRaw === "finalizado" || hasDtFin
+    : statusChamado === "Aprovado" || statusChamado === "Recusado";
+
+  return {
+    statusChamadoRaw,
+    statusChamado,
+    dtFin,
+    dtPag,
+    hasDtFin,
+    hasDtPag,
+    semRetorno,
+    isValorEligible,
+    isPago,
+    isFinalizado,
+  };
 }
 
 export function useDashboardData(filters?: FilterState, tabela: "faltas" | "recall" | "gato" = "faltas") {
@@ -315,6 +360,7 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
   }, [rawData]);
 
   const kpis = useMemo(() => {
+    const isGato = tabela === "gato";
     if (!rawData.length) return null;
 
     let totalAprovado = 0;
@@ -373,10 +419,8 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
       const isValValid = isValidValue(item[" Valor "]);
       const val = isValValid ? Number(item[" Valor "]) : 0;
       const dtOpen = parseDataBR(item["Dt Abertura"]);
-      const dtFin = parseDataBR(item["Dt Finalização"]);
-      const dtPag = parseDataBR(item["Dt Pagamento"]);
-      const sChamado = (item["Status Chamado"] || "").toString().toLowerCase().trim();
-      const statusPagamento = item["Status Pagamento"];
+      const flags = resolveChamadoMetricsFlags(item, isGato);
+      const sChamado = flags.statusChamadoRaw;
 
       if (dtOpen && !isNaN(dtOpen.getTime())) {
         const key = `${monthNames[dtOpen.getMonth()]} ${String(dtOpen.getFullYear()).slice(2)}`;
@@ -401,21 +445,20 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
           monthlyMap[key].valAberto += val;
         }
 
-        let hasDtPag = dtPag && !isNaN(dtPag.getTime());
-
         if (sChamado === "aprovado") {
           monthlyMap[key].aprovados++;
-          if (isValValid && !isSemRetorno(item)) {
-            monthlyMap[key].valAprovado += val;
-            if (statusPagamento === "Pago" && hasDtPag) monthlyMap[key].valPago += val;
-            else monthlyMap[key].valPendente += val; // pendente de pagamento
-          }
         } else if (sChamado === "recusado") {
           monthlyMap[key].recusados++;
           if (isValValid) monthlyMap[key].valRecusado += val;
         } else {
           monthlyMap[key].pendentes++;
-          if (isValValid) monthlyMap[key].valPendenteAnalise += val; // pendente de análise
+          if (!isGato && isValValid) monthlyMap[key].valPendenteAnalise += val;
+        }
+
+        if (isValValid && flags.isValorEligible) {
+          monthlyMap[key].valAprovado += val;
+          if (flags.isPago) monthlyMap[key].valPago += val;
+          else monthlyMap[key].valPendente += val;
         }
       }
     });
@@ -442,12 +485,18 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
       if (filters.status !== "Todos") {
         const filterStatusNorm = String(filters.status || "").toLowerCase().trim();
         const apiStatusNorm = String(apiStatus || "").toLowerCase().trim();
-        if (
+        if (filterStatusNorm === "finalizado") {
+          const isFin = apiStatusNorm === "finalizado" || Boolean(parseDataBR(item["Dt Finalização"]));
+          if (!isFin) return false;
+        } else if (filterStatusNorm === "em aberto") {
+          const isClosed = ["finalizado", "recusado", "cancelado"].includes(apiStatusNorm) || Boolean(parseDataBR(item["Dt Finalização"]));
+          if (apiStatusNorm !== "em aberto" && isClosed) return false;
+        } else if (
           apiStatusNorm !== filterStatusNorm &&
           !apiStatusNorm.includes(filterStatusNorm.replace("pendente monitoramento", "monit"))
         ) {
           if (filterStatusNorm === "pendente") {
-            if (apiStatusNorm === "aprovado" || apiStatusNorm === "recusado") return false;
+            if (apiStatusNorm === "aprovado" || apiStatusNorm === "recusado" || apiStatusNorm === "finalizado") return false;
           } else {
             return false;
           }
@@ -509,20 +558,13 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
     filteredData.forEach((item) => {
       const isValValid = isValidValue(item[" Valor "]);
       const val = isValValid ? Number(item[" Valor "]) : 0;
-      const statusChamadoRaw = (item["Status Chamado"] || "").toString().toLowerCase().trim();
-
-      const statusChamado =
-        statusChamadoRaw === "aprovado"
-          ? "Aprovado"
-          : statusChamadoRaw === "recusado"
-            ? "Recusado"
-            : statusChamadoRaw === "cancelado" || statusChamadoRaw === "finalizado"
-              ? "Outros"
-              : "Pendente";
+      const flags = resolveChamadoMetricsFlags(item, isGato);
+      const statusChamadoRaw = flags.statusChamadoRaw;
+      const statusChamado = flags.statusChamado;
       const statusPagamento = item["Status Pagamento"];
       const dtOpen = parseDataBR(item["Dt Abertura"]);
-      const dtFin = parseDataBR(item["Dt Finalização"]);
-      const dtPag = parseDataBR(item["Dt Pagamento"]);
+      const dtFin = flags.dtFin;
+      const dtPag = flags.dtPag;
       const cdRaw = item["CD"];
       const cd = cdRaw ? String(cdRaw).trim().replace(/^CD\s+/i, "") : "Sem informação";
       const loja = String(item["Loja"] || "Sem informação");
@@ -558,10 +600,9 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
         }
         if (isValValid) {
           mensalValoresMap[pKey].valAberto += val;
-          if (statusChamado === "Aprovado" && !isSemRetorno(item)) {
+          if (flags.isValorEligible) {
             mensalValoresMap[pKey].valAprovado += val;
-            const hasPag = dtPag && !isNaN(dtPag.getTime());
-            if (item["Status Pagamento"] === "Pago" && hasPag) {
+            if (flags.isPago) {
               mensalValoresMap[pKey].valPago += val;
             }
           }
@@ -694,11 +735,11 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
         cdMap[cd].abertos++;
         if (statusChamado === "Aprovado") {
           cdMap[cd].aprovados++;
-          if (!isSemRetorno(item)) {
-            cdMap[cd].valAprovado += val;
-            if (statusPagamento === "Pago") cdMap[cd].valPago += val;
-            else cdMap[cd].pendente += val;
-          }
+        }
+        if (flags.isValorEligible) {
+          cdMap[cd].valAprovado += val;
+          if (flags.isPago) cdMap[cd].valPago += val;
+          else cdMap[cd].pendente += val;
 
           if (isNFValid && isValorValid) {
             cdMap[cd].topCdsChartQtd++;
@@ -714,11 +755,9 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
       if (hasValidNF && hasValidValor && isValidField(loja)) {
         if (!lojaMap[loja]) lojaMap[loja] = { name: loja, chamados: 0, valAprovado: 0, valPago: 0 };
         lojaMap[loja].chamados++;
-        if (statusChamado === "Aprovado") {
-          if (!isSemRetorno(item)) {
-            lojaMap[loja].valAprovado += val;
-            if (statusPagamento === "Pago") lojaMap[loja].valPago += val;
-          }
+        if (flags.isValorEligible) {
+          lojaMap[loja].valAprovado += val;
+          if (flags.isPago) lojaMap[loja].valPago += val;
         }
       }
 
@@ -864,7 +903,41 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
       }
 
       // Global KPIs
-      if (statusChamado === "Aprovado") {
+      if (isGato) {
+        if (flags.semRetorno) {
+          totalAprovadosSemRetornoQtd++;
+        } else if (flags.isValorEligible) {
+          if (isValValid && val > 0) totalAprovadosComValorQtd++;
+          totalAprovado += val;
+
+          if (flags.isPago) {
+            totalPago += val;
+            totalPagosQtd++;
+            if (dtOpen && !isNaN(dtOpen.getTime()) && dtPag && flags.hasDtPag) {
+              const mPag = `${monthNames[dtPag.getMonth()]} ${String(dtPag.getFullYear()).slice(2)}`;
+              const mOpen = monthNames[dtOpen.getMonth()].toLowerCase();
+              if (!origemPagamentoMap[mPag]) {
+                origemPagamentoMap[mPag] = {
+                  name: mPag,
+                  sortObj: new Date(dtPag.getFullYear(), dtPag.getMonth(), 1).getTime(),
+                };
+              }
+              if (!origemPagamentoMap[mPag][mOpen]) {
+                origemPagamentoMap[mPag][mOpen] = 0;
+                origemPagamentoMap[mPag][mOpen + "_qtd"] = 0;
+              }
+              origemPagamentoMap[mPag][mOpen] += val;
+              origemPagamentoMap[mPag][mOpen + "_qtd"] += 1;
+            }
+          } else {
+            totalPendente += val;
+          }
+        }
+
+        if (!flags.isFinalizado) {
+          totalPendentesQtd++;
+        }
+      } else if (statusChamado === "Aprovado") {
         totalAprovadosQtd++;
         if (isSemRetorno(item)) {
           totalAprovadosSemRetornoQtd++;
@@ -905,7 +978,7 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
         totalPendentesQtd++;
       }
 
-      if (statusChamado === "Aprovado" || statusChamado === "Recusado") {
+      if (flags.isFinalizado) {
         totalFinalizados++;
       }
     });
@@ -1066,7 +1139,9 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
       valPago: totalPago,
       valPendente: totalPendente,
       valRecusado: totalRecusado,
-      ticketMedio: totalAprovadosQtd ? totalAprovado / totalAprovadosQtd : 0,
+      ticketMedio: (isGato ? totalAprovadosComValorQtd : totalAprovadosQtd)
+        ? totalAprovado / (isGato ? totalAprovadosComValorQtd : totalAprovadosQtd)
+        : 0,
       semRetornoDesconsideradosQtd: totalAprovadosSemRetornoQtd,
       tempoMedio: tempoCount > 0 ? (accTempo / tempoCount).toFixed(1) : "0",
       tempoMin: minTempo !== null ? (minTempo as number).toFixed(1) : "0",
@@ -1080,7 +1155,7 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
       charts,
       filteredData,
     };
-  }, [rawData, filters]);
+  }, [rawData, filters, tabela]);
 
   return { rawData, filterOptions, isLoading, isRefetching, error, kpis, refetch: () => fetchData(false) };
 }

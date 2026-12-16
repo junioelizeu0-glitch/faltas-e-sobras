@@ -13,7 +13,7 @@ import {
   ChevronDown, LayoutDashboard, Settings, History, Store, UserCheck, UserX, Target, AlertCircle, Banknote, ListTodo, PackageX, Search, Loader2, RefreshCcw, MoreVertical, Download, FileSpreadsheet,
   Plus, BarChart2, LayoutGrid, Menu, ChevronLeft, ChevronRight, Package, Tag
 } from 'lucide-react';
-import { useDashboardData, isValidField, getTarefaAtual, isSemRetorno, parseDataBR, getBusinessDays, isMotivoErroConferente, parseValorNumeric, isValidRef, normalizeMotivoText, isSolicitacaoFinanceiroTarefa } from '@/lib/data-processing';
+import { useDashboardData, isValidField, getTarefaAtual, isSemRetorno, resolveChamadoMetricsFlags, parseDataBR, getBusinessDays, isMotivoErroConferente, parseValorNumeric, isValidRef, normalizeMotivoText, isSolicitacaoFinanceiroTarefa } from '@/lib/data-processing';
 import NovoChamadoForm from '@/components/NovoChamadoForm';
 import ChamadoForm from '@/components/ChamadoForm';
 import PainelAbertos from '@/components/PainelAbertos';
@@ -693,13 +693,15 @@ const formatTaxa = (valor: number, total: number): string => {
 
 const AbaVisaoExecutiva = ({ data, onOpenModal, onEditChamado, tabela = 'faltas' }: any) => {
   const isRecall = tabela === 'recall';
+  const isGato = tabela === 'gato';
+  const hideMonitoramentoKpis = isRecall || isGato;
 
   return (
     <div className="flex flex-col gap-6">
       <div id="executivo-cards-grid" className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-4 p-2 bg-slate-100">
         <KpiCard onClick={() => onOpenModal('TOTAL CHAMADOS')} title="Total Chamados" value={formatNum(data.kpis?.totalChamados || 0)} subtitle="Volume Geral do período" icon={FileText} colorClass="blue" />
         
-        {!isRecall && (
+        {!hideMonitoramentoKpis && (
           <>
             <KpiCard onClick={() => onOpenModal('APROVADOS')} title="Aprovados" value={formatNum(data.kpis?.aprovados || 0)} subtitle="Ressarcimentos devidos" icon={CheckCircle2} colorClass="emerald" />
             <KpiCard onClick={() => onOpenModal('RECUSADOS')} title="Recusados" value={formatNum(data.kpis?.recusados || 0)} subtitle="Improcedentes" icon={XCircle} colorClass="rose" />
@@ -711,7 +713,7 @@ const AbaVisaoExecutiva = ({ data, onOpenModal, onEditChamado, tabela = 'faltas'
         <KpiCard onClick={() => onOpenModal('VALORES PAGOS')} title="Valores Pagos" value={formatCurrency(data.kpis?.valPago || 0)} subtitle="Quitados" icon={CheckCircle2} colorClass="emerald" />
         <KpiCard onClick={() => onOpenModal('VALOR PENDENTE')} title="Valor Pendente" value={formatCurrency(data.kpis?.valPendente || 0)} subtitle="Aguardando fin." icon={AlertCircle} colorClass="amber" />
         
-        {!isRecall && (
+        {!hideMonitoramentoKpis && (
           <>
             <KpiCard title="Taxa Aprovação" value={formatTaxa(data.kpis?.aprovados || 0, data.kpis?.totalChamados || 0)} subtitle="Efetividade (%)" icon={Activity} colorClass="indigo" />
             <KpiCard title="Taxa Recusa" value={formatTaxa(data.kpis?.recusados || 0, data.kpis?.totalChamados || 0)} subtitle="Improcedentes (%)" icon={XCircle} colorClass="rose" />
@@ -796,20 +798,22 @@ const AbaVisaoExecutiva = ({ data, onOpenModal, onEditChamado, tabela = 'faltas'
       </div>
 
       {!isRecall && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
-          <ChartCard title="Taxa de Aprovação por CD" desc="Aprovados / Abertos (%)">
-            <ResponsiveContainer width="100%" height={320}>
-              <BarChart layout="vertical" onClick={(e: any) => { if(e && e.activeLabel) onOpenModal(`TAXA APROVAÇÃO CD - ${e.activeLabel}`) }} data={data.charts?.taxaAprovacaoCdData?.slice(0,10) || []} margin={{ top: 0, right: 30, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
-                <XAxis type="number" hide domain={[0, 100]} />
-                <YAxis dataKey="name" type="category" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#475569' }} width={120} />
-                <Tooltip cursor={{ fill: '#f8fafc' }} formatter={(val: any) => `${val}%`} contentStyle={{ fontSize: '12px', borderRadius: '8px' }} />
-                <Bar dataKey="taxaAprovacao" name="Aprovação (%)" fill="#2563eb" radius={[0, 4, 4, 0]} barSize={20} minPointSize={2} label={{ position: 'right', fontSize: 10, fill: '#64748b', formatter: (val: any) => `${val || 0}%` }} />
-              </BarChart>
-            </ResponsiveContainer>
-          </ChartCard>
+        <div className={`grid grid-cols-1 ${!hideMonitoramentoKpis ? 'lg:grid-cols-2' : ''} gap-6 mt-6`}>
+          {!hideMonitoramentoKpis && (
+            <ChartCard title="Taxa de Aprovação por CD" desc="Aprovados / Abertos (%)">
+              <ResponsiveContainer width="100%" height={320}>
+                <BarChart layout="vertical" onClick={(e: any) => { if(e && e.activeLabel) onOpenModal(`TAXA APROVAÇÃO CD - ${e.activeLabel}`) }} data={data.charts?.taxaAprovacaoCdData?.slice(0,10) || []} margin={{ top: 0, right: 30, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
+                  <XAxis type="number" hide domain={[0, 100]} />
+                  <YAxis dataKey="name" type="category" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#475569' }} width={120} />
+                  <Tooltip cursor={{ fill: '#f8fafc' }} formatter={(val: any) => `${val}%`} contentStyle={{ fontSize: '12px', borderRadius: '8px' }} />
+                  <Bar dataKey="taxaAprovacao" name="Aprovação (%)" fill="#2563eb" radius={[0, 4, 4, 0]} barSize={20} minPointSize={2} label={{ position: 'right', fontSize: 10, fill: '#64748b', formatter: (val: any) => `${val || 0}%` }} />
+                </BarChart>
+              </ResponsiveContainer>
+            </ChartCard>
+          )}
 
-          <ChartCard title="Aging Geral (Aprovados Pendentes)">
+          <ChartCard title={isGato ? "Aging Geral (Chamados Pendentes)" : "Aging Geral (Aprovados Pendentes)"}>
             <ResponsiveContainer width="100%" height={320}>
               <BarChart onClick={(e: any) => { if (e && e.activeLabel) onOpenModal(`AGING - ${e.activeLabel}`) }} data={data.charts?.agingData || agingData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
@@ -2678,6 +2682,19 @@ export default function Dashboard() {
       setActiveTab('executivo');
     }
   }, [tabelaAtual, activeTab]);
+
+  useEffect(() => {
+    const validStatuses =
+      tabelaAtual === 'gato'
+        ? ['Todos', 'Em Aberto', 'Finalizado']
+        : ['Todos', 'Aprovado', 'Recusado', 'Pendente'];
+    setFilterSelections((prev) =>
+      validStatuses.includes(prev.status) ? prev : { ...prev, status: 'Todos', transp: 'Todas' }
+    );
+    setActiveFilters((prev) =>
+      validStatuses.includes(prev.status) ? prev : { ...prev, status: 'Todos', transp: 'Todas' }
+    );
+  }, [tabelaAtual]);
   const charts = kpis?.charts;
 
   const fetchCDs = useServerFn(listCDs);
@@ -2833,6 +2850,7 @@ export default function Dashboard() {
   };
 
   const handleOpenModal = (type: string, customData?: any[]) => {
+    const isGato = tabelaAtual === 'gato';
     let raw = customData || kpis?.filteredData || [];
     let cols = ['Chamado', 'Loja', 'CD', 'Tipo', 'Tarefa Atual', 'Status', 'Valor', 'Dt Abertura', 'Dt Finalização', 'SLA'];
     let title = `Detalhamento de Chamados - ${type}`;
@@ -2939,8 +2957,7 @@ export default function Dashboard() {
       const cdInfo = type.replace('VALORES TOP CDS - ', '');
       raw = raw.filter((d:any) => {
         if ((d['CD']||'') !== cdInfo) return false;
-        if (d['Status Chamado'] !== 'Aprovado') return false;
-        if (isSemRetorno(d)) return false;
+        if (!resolveChamadoMetricsFlags(d, isGato).isValorEligible) return false;
         const nf = d['Nº Nfe'] || d['NF'];
         if (nf === null || nf === undefined || String(nf).trim() === '') return false;
         const v = Number(d[' Valor ']) || 0;
@@ -3061,15 +3078,24 @@ export default function Dashboard() {
           cols = ['Chamado', 'Loja', 'CD', 'Tipo', 'Dt Abertura', 'Status'];
           break;
         case 'VALORES APROVADOS':
-          raw = raw.filter((d:any) => d['Status Chamado'] === 'Aprovado' && !isSemRetorno(d) && d[' Valor '] && String(d[' Valor ']).trim() !== '' && String(d[' Valor ']).trim().toLowerCase() !== 'gerado');
+          raw = raw.filter((d:any) => {
+            const flags = resolveChamadoMetricsFlags(d, isGato);
+            return flags.isValorEligible && d[' Valor '] && String(d[' Valor ']).trim() !== '' && String(d[' Valor ']).trim().toLowerCase() !== 'gerado';
+          });
           cols = ['Chamado', 'Loja', 'CD', 'NF', 'Valor', 'SLA', 'Dt Abertura', 'Tarefa Atual'];
           break;
         case 'VALORES PAGOS':
-          raw = raw.filter((d:any) => d['Status Chamado'] === 'Aprovado' && !isSemRetorno(d) && String(d['Status Pagamento'] || '').toLowerCase() === 'pago' && d[' Valor '] && String(d[' Valor ']).trim() !== '' && String(d[' Valor ']).trim().toLowerCase() !== 'gerado');
+          raw = raw.filter((d:any) => {
+            const flags = resolveChamadoMetricsFlags(d, isGato);
+            return flags.isPago && d[' Valor '] && String(d[' Valor ']).trim() !== '' && String(d[' Valor ']).trim().toLowerCase() !== 'gerado';
+          });
           cols = ['Chamado', 'Loja', 'CD', 'NF', 'Valor', 'SLA', 'Dt Abertura', 'Tarefa Atual', 'Dt Pagamento'];
           break;
         case 'VALOR PENDENTE':
-          raw = raw.filter((d:any) => d['Status Chamado'] === 'Aprovado' && !isSemRetorno(d) && !d['Dt Pagamento'] && d[' Valor '] && String(d[' Valor ']).trim() !== '' && String(d[' Valor ']).trim().toLowerCase() !== 'gerado');
+          raw = raw.filter((d:any) => {
+            const flags = resolveChamadoMetricsFlags(d, isGato);
+            return flags.isValorEligible && !flags.isPago && d[' Valor '] && String(d[' Valor ']).trim() !== '' && String(d[' Valor ']).trim().toLowerCase() !== 'gerado';
+          });
           cols = ['Chamado', 'Loja', 'CD', 'NF', 'Valor', 'Tarefa Atual', 'Dt Abertura'];
           break;
         case 'CHAMADOS EM ABERTO':
@@ -3090,7 +3116,7 @@ export default function Dashboard() {
           cols = ['Chamado', 'Loja', 'CD', 'Tipo', 'Tarefa Atual', 'Status', 'Valor', 'Dt Abertura', 'SLA'];
           break;
         case 'VALORES TOP LOJAS':
-          raw = raw.filter((d:any) => d['Status Chamado'] === 'Aprovado' && !isSemRetorno(d));
+          raw = raw.filter((d:any) => resolveChamadoMetricsFlags(d, isGato).isValorEligible);
           cols = ['Chamado', 'Loja', 'CD', 'NF', 'Valor', 'Dt Abertura'];
           break;
         default:
@@ -3361,9 +3387,18 @@ export default function Dashboard() {
                   <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Status do Chamado</label>
                   <select value={filterSelections.status} onChange={(e) => setFilterSelections({...filterSelections, status: e.target.value})} className="bg-white border border-slate-300 text-slate-700 h-9 px-3 rounded shadow-sm outline-none focus:ring-1 focus:ring-blue-500 font-medium cursor-pointer text-xs">
                      <option>Todos</option>
-                     <option>Aprovado</option>
-                     <option>Recusado</option>
-                     <option>Pendente</option>
+                     {tabelaAtual === 'gato' ? (
+                       <>
+                         <option>Em Aberto</option>
+                         <option>Finalizado</option>
+                       </>
+                     ) : (
+                       <>
+                         <option>Aprovado</option>
+                         <option>Recusado</option>
+                         <option>Pendente</option>
+                       </>
+                     )}
                   </select>
                </div>
 
@@ -3415,9 +3450,13 @@ export default function Dashboard() {
           <h2 className="text-2xl font-bold text-slate-800 mb-6">Resumo Executivo - Faltas e Sobras</h2>
           <div className="grid grid-cols-4 gap-6">
             <KpiCard title="Total Chamados" value={formatNum(kpis?.totalChamados || 0)} subtitle="Volume Geral do período" icon={FileText} colorClass="blue" onClick={undefined} />
-            <KpiCard title="Aprovados" value={formatNum(kpis?.aprovados || 0)} subtitle="Ressarcimentos devidos" icon={CheckCircle2} colorClass="emerald" onClick={undefined} />
-            <KpiCard title="Recusados" value={formatNum(kpis?.recusados || 0)} subtitle="Improcedentes" icon={XCircle} colorClass="rose" onClick={undefined} />
-            <KpiCard title="Pendente Monitoramento" value={formatNum(kpis?.pendentes || 0)} subtitle="Aguardando análise" icon={Clock} colorClass="amber" onClick={undefined} />
+            {tabelaAtual !== 'gato' && tabelaAtual !== 'recall' && (
+              <>
+                <KpiCard title="Aprovados" value={formatNum(kpis?.aprovados || 0)} subtitle="Ressarcimentos devidos" icon={CheckCircle2} colorClass="emerald" onClick={undefined} />
+                <KpiCard title="Recusados" value={formatNum(kpis?.recusados || 0)} subtitle="Improcedentes" icon={XCircle} colorClass="rose" onClick={undefined} />
+                <KpiCard title="Pendente Monitoramento" value={formatNum(kpis?.pendentes || 0)} subtitle="Aguardando análise" icon={Clock} colorClass="amber" onClick={undefined} />
+              </>
+            )}
             <KpiCard title="Valores Aprovados" value={formatCurrency(kpis?.valAprovado || 0)} subtitle="Acumulado" icon={Banknote} colorClass="indigo" onClick={undefined} />
             <KpiCard title="Valores Pagos" value={formatCurrency(kpis?.valPago || 0)} subtitle="Quitados" icon={CheckCircle2} colorClass="emerald" onClick={undefined} />
             <KpiCard title="Valores Pendentes" value={formatCurrency(kpis?.valPendente || 0)} subtitle="Aguardando fin." icon={AlertCircle} colorClass="amber" onClick={undefined} />

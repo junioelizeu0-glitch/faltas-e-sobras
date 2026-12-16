@@ -232,28 +232,38 @@ function EvoMensal({
   );
 }
 
-// 4. Gráfico Donut de Módulos (Recall x Faltas e Sobras)
-function Donut({ recall, faltas }: { recall: number; faltas: number }) {
-  const tot = recall + faltas || 1;
-  const percRecall = Math.round((recall / tot) * 100);
+// 4. Gráfico Donut de Módulos (Faltas e Sobras x Recall x Gato)
+function Donut({ modulos }: { modulos: { modulo: string; label: string; abertos: number; fill: string }[] }) {
+  const tot = modulos.reduce((acc, m) => acc + (m.abertos || 0), 0);
   const circ = 2 * Math.PI * 44; // ~276.46
-  const recallDash = (percRecall / 100) * circ;
+  let offset = 0;
 
   return (
     <div className="flex justify-center my-3">
       <svg viewBox="0 0 120 120" className="w-[150px] h-[150px] block" role="img">
-        <circle cx="60" cy="60" r="44" fill="none" stroke="#bfe3d2" strokeWidth="15" />
-        <circle
-          cx="60"
-          cy="60"
-          r="44"
-          fill="none"
-          stroke="#0b6b4b"
-          strokeWidth="15"
-          strokeLinecap="round"
-          strokeDasharray={`${recallDash} ${circ}`}
-          transform="rotate(-90 60 60)"
-        />
+        <circle cx="60" cy="60" r="44" fill="none" stroke="#e6ebe7" strokeWidth="15" />
+        {tot > 0 &&
+          modulos.map((m) => {
+            const val = m.abertos || 0;
+            if (val <= 0) return null;
+            const dash = (val / tot) * circ;
+            const currOffset = offset;
+            offset += dash;
+            return (
+              <circle
+                key={m.modulo}
+                cx="60"
+                cy="60"
+                r="44"
+                fill="none"
+                stroke={m.fill || "#0b6b4b"}
+                strokeWidth="15"
+                strokeDasharray={`${dash} ${circ}`}
+                strokeDashoffset={-currOffset}
+                transform="rotate(-90 60 60)"
+              />
+            );
+          })}
         <text x="60" y="58" textAnchor="middle" fontSize="22" fontWeight="800" fill="#16241e">
           {tot}
         </text>
@@ -312,14 +322,8 @@ export default function DashboardGerencial() {
   const kpis = data?.kpis;
   const sparks = data?.sparklines;
 
-  // Cálculos para proporção de módulos
-  const modRecall = data?.distribuicaoModulos.find((d) => d.modulo === "recall");
-  const modFaltas = data?.distribuicaoModulos.find((d) => d.modulo === "faltas");
-  const recallAbertos = modRecall?.abertos || 0;
-  const faltasAbertos = modFaltas?.abertos || 0;
-  const totMod = recallAbertos + faltasAbertos || 1;
-  const percRec = Math.round((recallAbertos / totMod) * 100);
-  const percFal = 100 - percRec;
+  // Lista de módulos para o Donut dinâmico
+  const modulosDonut = data?.distribuicaoModulos || [];
 
   return (
     <div className="min-h-screen bg-[#f1f4f1] text-[#16241e] font-sans antialiased text-[13px] [font-variant-numeric:tabular-nums]">
@@ -419,6 +423,15 @@ export default function DashboardGerencial() {
                 }`}
               >
                 Faltas e Sobras
+              </button>
+              <button
+                type="button"
+                onClick={() => setModulo("gato")}
+                className={`border-0 py-[7px] px-[13px] rounded-[8px] font-semibold text-[13px] cursor-pointer transition-colors ${
+                  modulo === "gato" ? "bg-[#0b6b4b] text-white" : "text-[#7a8a82] hover:text-[#16241e]"
+                }`}
+              >
+                Gato
               </button>
             </div>
 
@@ -787,22 +800,20 @@ export default function DashboardGerencial() {
             {/* ========================================================================= */}
             <div className="flex flex-col gap-4">
               
-              {/* Card 1: Donut Recall x Faltas */}
+              {/* Card 1: Donut Distribuição por Módulo */}
               <div className="bg-white border border-[#e6ebe7] rounded-[14px] p-4 shadow-[0_2px_10px_rgba(0,0,0,0.02)]">
-                <h3 className="m-0 text-[13.5px] font-bold text-[#16241e]">Recall x Faltas e Sobras</h3>
+                <h3 className="m-0 text-[13.5px] font-bold text-[#16241e]">Distribuição por Módulo</h3>
                 <div className="text-[#7a8a82] text-[11.5px] mt-0.5">Proporção de chamados em aberto</div>
 
-                <Donut recall={recallAbertos} faltas={faltasAbertos} />
+                <Donut modulos={modulosDonut} />
 
-                <div className="flex justify-center gap-3 text-[11.5px] text-[#7a8a82] mt-1">
-                  <span className="flex items-center gap-1.5">
-                    <i className="inline-block w-[9px] h-[9px] rounded-[3px] bg-[#0b6b4b]"></i>
-                    Recall {percRec}%
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <i className="inline-block w-[9px] h-[9px] rounded-[3px] bg-[#bfe3d2]"></i>
-                    Faltas e Sobras {percFal}%
-                  </span>
+                <div className="flex flex-wrap justify-center gap-3 text-[11.5px] text-[#7a8a82] mt-1">
+                  {modulosDonut.map((m) => (
+                    <span key={m.modulo} className="flex items-center gap-1.5">
+                      <i className="inline-block w-[9px] h-[9px] rounded-[3px]" style={{ backgroundColor: m.fill }}></i>
+                      {m.label} {m.percentual}%
+                    </span>
+                  ))}
                 </div>
               </div>
 

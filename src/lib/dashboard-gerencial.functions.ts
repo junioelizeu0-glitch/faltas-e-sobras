@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-export type ModuloFiltro = "todos" | "faltas" | "recall";
+export type ModuloFiltro = "todos" | "faltas" | "recall" | "gato";
 export type PeriodoFiltro = "30d" | "6m" | "ano";
 
 export type DashboardGerencialKPIs = {
@@ -69,7 +69,7 @@ export type TopLojaItem = {
 
 export type ChamadoCriticoItem = {
   id: string;
-  modulo: "faltas" | "recall";
+  modulo: "faltas" | "recall" | "gato";
   modulo_label: string;
   chamado: string;
   loja: string;
@@ -107,7 +107,7 @@ export type DashboardGerencialPayload = {
 };
 
 const DashboardGerencialInput = z.object({
-  modulo: z.enum(["todos", "faltas", "recall"]).default("todos"),
+  modulo: z.enum(["todos", "faltas", "recall", "gato"]).default("todos"),
   periodo: z.enum(["30d", "6m", "ano"]).default("6m"),
   cd: z.string().default("todos"),
 });
@@ -130,6 +130,7 @@ export const fetchDashboardGerencialData = createServerFn({ method: "GET" })
     let moduloFilter = "";
     if (modulo === "faltas") moduloFilter = "AND modulo = 'faltas'";
     if (modulo === "recall") moduloFilter = "AND modulo = 'recall'";
+    if (modulo === "gato") moduloFilter = "AND modulo = 'gato'";
 
     let cdFilter = "";
     if (cd && cd !== "todos") {
@@ -175,6 +176,22 @@ export const fetchDashboardGerencialData = createServerFn({ method: "GET" })
           ELSE NULL 
         END AS dias_resolucao
       FROM chamados_recall
+      UNION ALL
+      SELECT 
+        'gato' AS modulo, 'Gato' AS modulo_label,
+        id, chamado, loja, tipo, cd, situacao, dt_abertura, dt_finalizacao,
+        COALESCE(valor, 0)::numeric AS valor,
+        CASE 
+          WHEN dt_finalizacao IS NULL OR TRIM(dt_finalizacao::text) = '' OR TRIM(dt_finalizacao::text) = '-' THEN true 
+          ELSE false 
+        END AS em_aberto,
+        (CURRENT_DATE - dt_abertura)::int AS dias_aberto,
+        CASE 
+          WHEN dt_finalizacao IS NOT NULL AND TRIM(dt_finalizacao::text) != '' AND TRIM(dt_finalizacao::text) != '-' 
+          THEN (dt_finalizacao - dt_abertura)::int 
+          ELSE NULL 
+        END AS dias_resolucao
+      FROM chamados_gato
     ),
     filtrado AS (
       SELECT * FROM base WHERE 1=1 ${moduloFilter} ${periodoFilter} ${cdFilter}
@@ -247,14 +264,14 @@ export const fetchDashboardGerencialData = createServerFn({ method: "GET" })
     const seriesGen = periodo === "30d"
       ? "generate_series(CURRENT_DATE - INTERVAL '27 days', CURRENT_DATE, INTERVAL '3 days')::date AS mes"
       : periodo === "ano"
-      ? "generate_series(DATE_TRUNC('year', CURRENT_DATE), CURRENT_DATE, (GREATEST(1, (CURRENT_DATE - DATE_TRUNC('year', CURRENT_DATE)::date) / 9) * INTERVAL '1 day'))::date AS mes"
-      : "generate_series(CURRENT_DATE - INTERVAL '150 days', CURRENT_DATE, INTERVAL '15 days')::date AS mes";
+        ? "generate_series(DATE_TRUNC('year', CURRENT_DATE), CURRENT_DATE, (GREATEST(1, (CURRENT_DATE - DATE_TRUNC('year', CURRENT_DATE)::date) / 9) * INTERVAL '1 day'))::date AS mes"
+        : "generate_series(CURRENT_DATE - INTERVAL '150 days', CURRENT_DATE, INTERVAL '15 days')::date AS mes";
 
     const dtInicioSparkFilter = periodo === "30d"
       ? "AND dt_abertura >= (CURRENT_DATE - INTERVAL '30 days')"
       : periodo === "ano"
-      ? "AND dt_abertura >= DATE_TRUNC('year', CURRENT_DATE)"
-      : "AND dt_abertura >= (CURRENT_DATE - INTERVAL '6 months')";
+        ? "AND dt_abertura >= DATE_TRUNC('year', CURRENT_DATE)"
+        : "AND dt_abertura >= (CURRENT_DATE - INTERVAL '6 months')";
 
     const sqlSpark = `
     WITH base AS (
@@ -269,6 +286,12 @@ export const fetchDashboardGerencialData = createServerFn({ method: "GET" })
         (CURRENT_DATE - dt_abertura)::int AS dias_aberto,
         CASE WHEN dt_finalizacao IS NOT NULL AND TRIM(dt_finalizacao::text) != '' AND TRIM(dt_finalizacao::text) != '-' THEN (dt_finalizacao - dt_abertura)::int ELSE NULL END AS dias_resolucao
       FROM chamados_recall
+      UNION ALL
+      SELECT 'gato' AS modulo, cd, dt_abertura, dt_finalizacao, valor,
+        CASE WHEN dt_finalizacao IS NULL OR TRIM(dt_finalizacao::text) = '' OR TRIM(dt_finalizacao::text) = '-' THEN true ELSE false END AS em_aberto,
+        (CURRENT_DATE - dt_abertura)::int AS dias_aberto,
+        CASE WHEN dt_finalizacao IS NOT NULL AND TRIM(dt_finalizacao::text) != '' AND TRIM(dt_finalizacao::text) != '-' THEN (dt_finalizacao - dt_abertura)::int ELSE NULL END AS dias_resolucao
+      FROM chamados_gato
     ),
     filtrado AS (
       SELECT * FROM base WHERE 1=1 ${moduloFilter} ${cdFilter} ${dtInicioSparkFilter}
@@ -296,6 +319,8 @@ export const fetchDashboardGerencialData = createServerFn({ method: "GET" })
       SELECT 'faltas' AS modulo, cd, dt_abertura, dt_finalizacao FROM chamados_faltas
       UNION ALL
       SELECT 'recall' AS modulo, cd, dt_abertura, dt_finalizacao FROM chamados_recall
+      UNION ALL
+      SELECT 'gato' AS modulo, cd, dt_abertura, dt_finalizacao FROM chamados_gato
     ),
     filtrado AS (
       SELECT * FROM base WHERE 1=1 ${moduloFilter} ${cdFilter}
@@ -350,6 +375,15 @@ export const fetchDashboardGerencialData = createServerFn({ method: "GET" })
         dt_abertura,
         CASE WHEN dt_finalizacao IS NULL OR TRIM(dt_finalizacao::text) = '' OR TRIM(dt_finalizacao::text) = '-' THEN true ELSE false END AS em_aberto
       FROM chamados_recall
+      UNION ALL
+      SELECT 
+        'gato' AS modulo,
+        'Gato' AS label,
+        cd,
+        valor,
+        dt_abertura,
+        CASE WHEN dt_finalizacao IS NULL OR TRIM(dt_finalizacao::text) = '' OR TRIM(dt_finalizacao::text) = '-' THEN true ELSE false END AS em_aberto
+      FROM chamados_gato
     )
     SELECT 
       modulo,
@@ -369,6 +403,8 @@ export const fetchDashboardGerencialData = createServerFn({ method: "GET" })
       SELECT 'faltas' AS modulo, cd, situacao, valor, dt_abertura, dt_finalizacao FROM chamados_faltas
       UNION ALL
       SELECT 'recall' AS modulo, cd, situacao, valor, dt_abertura, dt_finalizacao FROM chamados_recall
+      UNION ALL
+      SELECT 'gato' AS modulo, cd, situacao, valor, dt_abertura, dt_finalizacao FROM chamados_gato
     )
     SELECT 
       COALESCE(NULLIF(TRIM(situacao), ''), 'Não informada') AS tarefa,
@@ -388,6 +424,8 @@ export const fetchDashboardGerencialData = createServerFn({ method: "GET" })
       SELECT 'faltas' AS modulo, cd, loja, valor, tipo, dt_abertura, dt_finalizacao FROM chamados_faltas
       UNION ALL
       SELECT 'recall' AS modulo, cd, loja, valor, tipo, dt_abertura, dt_finalizacao FROM chamados_recall
+      UNION ALL
+      SELECT 'gato' AS modulo, cd, loja, valor, tipo, dt_abertura, dt_finalizacao FROM chamados_gato
     )
     SELECT 
       loja,
@@ -407,6 +445,8 @@ export const fetchDashboardGerencialData = createServerFn({ method: "GET" })
       SELECT 'faltas' AS modulo, 'Faltas e Sobras' AS modulo_label, id, chamado, loja, cd, tipo, situacao AS tarefa_atual, status_chamado, dt_abertura, dt_finalizacao, valor FROM chamados_faltas
       UNION ALL
       SELECT 'recall' AS modulo, 'Recall' AS modulo_label, id, chamado, loja, cd, tipo, situacao AS tarefa_atual, status_chamado, dt_abertura, dt_finalizacao, valor FROM chamados_recall
+      UNION ALL
+      SELECT 'gato' AS modulo, 'Gato' AS modulo_label, id, chamado, loja, cd, tipo, situacao AS tarefa_atual, status_chamado, dt_abertura, dt_finalizacao, valor FROM chamados_gato
     )
     SELECT 
       id,
@@ -434,6 +474,8 @@ export const fetchDashboardGerencialData = createServerFn({ method: "GET" })
       SELECT cd FROM chamados_faltas WHERE cd IS NOT NULL AND TRIM(cd) != ''
       UNION
       SELECT cd FROM chamados_recall WHERE cd IS NOT NULL AND TRIM(cd) != ''
+      UNION
+      SELECT cd FROM chamados_gato WHERE cd IS NOT NULL AND TRIM(cd) != ''
     ) t
     ORDER BY 1;
     `.trim();
@@ -517,72 +559,72 @@ export const fetchDashboardGerencialData = createServerFn({ method: "GET" })
 
     const evolucaoMensal: EvolucaoMensalItem[] = Array.isArray(mensalData)
       ? mensalData.map((m: any) => {
-          let label = String(m.mes_label || "");
-          const [mon, yr] = label.split("/");
-          if (mesesMesFormatado[mon]) {
-            label = `${mesesMesFormatado[mon]}/${yr}`;
-          }
-          return {
-            mes_key: String(m.mes_key),
-            mes_label: label,
-            abertos: Number(m.abertos || 0),
-            concluidos: Number(m.concluidos || 0),
-          };
-        })
+        let label = String(m.mes_label || "");
+        const [mon, yr] = label.split("/");
+        if (mesesMesFormatado[mon]) {
+          label = `${mesesMesFormatado[mon]}/${yr}`;
+        }
+        return {
+          mes_key: String(m.mes_key),
+          mes_label: label,
+          abertos: Number(m.abertos || 0),
+          concluidos: Number(m.concluidos || 0),
+        };
+      })
       : [];
 
     // Formatar Módulos Donut
     const totalAbertosTodos = (modulosData || []).reduce((acc: number, item: any) => acc + Number(item.abertos || 0), 0) || 1;
     const distribuicaoModulos: DistribuicaoModuloItem[] = Array.isArray(modulosData)
       ? modulosData.map((m: any) => ({
-          modulo: String(m.modulo),
-          label: String(m.label),
-          total: Number(m.total || 0),
-          abertos: Number(m.abertos || 0),
-          valor_aberto: Number(m.valor_aberto || 0),
-          percentual: Math.round((Number(m.abertos || 0) / totalAbertosTodos) * 100),
-          fill: m.modulo === "recall" ? "#0b6b4b" : "#bfe3d2",
-        }))
+        modulo: String(m.modulo),
+        label: String(m.label),
+        total: Number(m.total || 0),
+        abertos: Number(m.abertos || 0),
+        valor_aberto: Number(m.valor_aberto || 0),
+        percentual: Math.round((Number(m.abertos || 0) / totalAbertosTodos) * 100),
+        fill: m.modulo === "recall" ? "#0b6b4b" : m.modulo === "gato" ? "#e8a317" : "#bfe3d2",
+      }))
       : [];
 
     // Formatar Tarefas com idade média
     const tarefas: TarefaItem[] = Array.isArray(tarefasData)
       ? tarefasData.map((t: any) => ({
-          tarefa: String(t.tarefa),
-          total: Number(t.total || 0),
-          valor_total: Number(t.valor_total || 0),
-          idade_media_dias: Number(t.idade_media_dias || 0),
-        }))
+        tarefa: String(t.tarefa),
+        total: Number(t.total || 0),
+        valor_total: Number(t.valor_total || 0),
+        idade_media_dias: Number(t.idade_media_dias || 0),
+      }))
       : [];
 
     // Formatar Top Lojas
     const maxLojaValor = (lojasData || []).reduce((max: number, l: any) => Math.max(max, Number(l.valor_total || 0)), 0) || 1;
     const topLojas: TopLojaItem[] = Array.isArray(lojasData)
       ? lojasData.map((l: any) => ({
-          loja: String(l.loja),
-          tipo: String(l.tipo || "Franquia"),
-          total_chamados: Number(l.total_chamados || 0),
-          valor_total: Number(l.valor_total || 0),
-          percentual_do_max: Math.round((Number(l.valor_total || 0) / maxLojaValor) * 100),
-        }))
+        loja: String(l.loja),
+        tipo: String(l.tipo || "Franquia"),
+        total_chamados: Number(l.total_chamados || 0),
+        valor_total: Number(l.valor_total || 0),
+        percentual_do_max: Math.round((Number(l.valor_total || 0) / maxLojaValor) * 100),
+      }))
       : [];
 
     // Formatar Chamados Críticos
     const chamadosCriticos: ChamadoCriticoItem[] = Array.isArray(criticosData)
       ? criticosData.map((a: any) => ({
-          id: String(a.id),
-          modulo: a.modulo as "faltas" | "recall",
-          modulo_label: String(a.modulo_label),
-          chamado: String(a.chamado),
-          loja: String(a.loja),
-          cd: String(a.cd),
-          tipo: String(a.tipo),
-          tarefa_atual: String(a.tarefa_atual),
-          status_chamado: String(a.status_chamado),
-          dt_abertura: String(a.dt_abertura),
-          dias_aberto: Number(a.dias_aberto || 0),
-          valor: Number(a.valor || 0),
-        }))
+        id: String(a.id),
+        modulo: a.modulo as "faltas" | "recall" | "gato",
+        modulo_label: String(a.modulo_label),
+        chamado: String(a.chamado),
+        loja: String(a.loja),
+        cd: String(a.cd),
+        tipo: String(a.tipo),
+        tarefa_atual: String(a.tarefa_atual),
+        status_chamado: String(a.status_chamado),
+        dt_abertura: String(a.dt_abertura),
+        dias_aberto: Number(a.dias_aberto || 0),
+        valor: Number(a.valor || 0),
+      }))
       : [];
 
     // Gerar Alertas Inteligentes com base nos dados reais
@@ -620,7 +662,7 @@ export const fetchDashboardGerencialData = createServerFn({ method: "GET" })
       alertas.push({
         tipo: "good",
         titulo: `Concluídos no mês: ${kpis.concluidos_mes_atual} chamados`,
-        descricao: kpis.variacao_concluidos_vs_mes_anterior > 0 
+        descricao: kpis.variacao_concluidos_vs_mes_anterior > 0
           ? `Crescimento de +${kpis.variacao_concluidos_vs_mes_anterior}% vs. mês anterior`
           : "Ritmo de atendimento mantido dentro da meta",
       });
