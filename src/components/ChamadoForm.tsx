@@ -481,7 +481,6 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
     const payload = {
       chamado: {
         Chamado: form.Chamado, Loja: form.Loja, Parceiro: lojaInfo?.parceiro || (form.Loja ? getParceiroByLoja(form.Loja) : "") || null, Tipo: form.Tipo, NF: form.NF,
-        NFVenda: tabela === "gato" ? (form.NFVenda || "") : undefined,
         "Dt Emissão": form["Dt Emissão"], " Valor ": form._valor,
         CD: form.CD, "Situação ": form["Situação "], "Dt Abertura": form["Dt Abertura"],
         "Dt Finalização": form["Dt Finalização"], "Dt Pagamento": form["Dt Pagamento"],
@@ -495,7 +494,6 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
         "Dt Programação Pagamento": tabela === "gato" ? (form["Dt Programação Pagamento"] || "") : undefined,
         codigo_postagem: tabela === "gato" ? (form.codigo_postagem || "") : undefined,
         codigo_separador: tabela === "gato" ? (form.codigo_separador || "") : undefined,
-        etiqueta_original: tabela === "gato" ? (form.etiqueta_original || "Não") : undefined,
       },
       referencias: tabela === "recall"
         ? (form.Referencia?.trim() ? [{ referencia: form.Referencia.trim() }] : [])
@@ -970,18 +968,6 @@ function CadastroTab({ form, setField, statusPagamento, sla, transp, confs, moti
           <Field label="CD *" className="w-full sm:w-auto flex-1 min-w-[80px] sm:max-w-[110px]"><select value={form.CD} onChange={(e) => setField("CD", e.target.value)} className={inputCls} required><option value="">—</option>{(cdOpcoes || CD_OPCOES).map((o: string) => <option key={o} value={o}>{o}</option>)}</select></Field>
           <Field label={isImportacaoNFRecall ? "NF *" : "NF"} className="w-full sm:w-auto flex-1 min-w-[120px] sm:max-w-[150px]"><input type="text" inputMode="numeric" value={form.NF} onChange={(e) => setField("NF", e.target.value.replace(/[^0-9]/g, "").slice(0, 15))} placeholder="Apenas números" className={inputCls} /></Field>
           <Field label={isImportacaoNFRecall ? "Data Emissão *" : "Data Emissão"} className="w-full sm:w-auto flex-1 min-w-[135px] sm:max-w-[165px]"><input type="date" value={form["Dt Emissão"]} onChange={(e) => setField("Dt Emissão", e.target.value)} className={inputCls} /></Field>
-          {tabela === "gato" && (
-            <Field label="NF Venda" className="w-full sm:w-auto flex-1 min-w-[120px] sm:max-w-[150px]">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={form.NFVenda || ""}
-                onChange={(e) => setField("NFVenda", e.target.value.replace(/[^0-9]/g, "").slice(0, 15))}
-                placeholder="Apenas números"
-                className={inputCls}
-              />
-            </Field>
-          )}
           <Field label={isImportacaoNFRecall ? "Valor *" : "Valor"} className="w-full sm:w-auto flex-1 min-w-[120px] sm:max-w-[150px]"><input type="number" step="0.01" value={form._valor} onChange={(e) => setField("_valor", e.target.value.slice(0, 14))} className={inputCls} /></Field>
           {tabela === "recall" && (
             <Field label={isImportacaoNFRecall ? "Ref *" : "Ref"} className="w-full sm:w-auto flex-1 min-w-[130px] sm:max-w-[160px]">
@@ -1024,17 +1010,9 @@ function CadastroTab({ form, setField, statusPagamento, sla, transp, confs, moti
             <Field label="Status Pagamento (auto)" labelClassName="whitespace-nowrap" className="w-full sm:w-auto flex-1 min-w-[175px] sm:max-w-[205px]"><input value={statusPagamento} readOnly className={inputCls + " bg-slate-50 text-slate-500"} /></Field>
           )}
           {tabela === "gato" && (
-            <>
-              <Field label="Código de Postagem" labelClassName="whitespace-nowrap" className="w-full sm:w-auto flex-1 min-w-[155px] sm:max-w-[185px]">
-                <input type="text" value={form.codigo_postagem || ""} onChange={(e) => setField("codigo_postagem", e.target.value)} placeholder="Ex: fo2067747" className={inputCls} />
-              </Field>
-              <Field label="Etiqueta Original" labelClassName="whitespace-nowrap" className="w-full sm:w-auto flex-1 min-w-[140px] sm:max-w-[165px]">
-                <select value={form.etiqueta_original || "Não"} onChange={(e) => setField("etiqueta_original", e.target.value)} className={inputCls}>
-                  <option value="Não">Não</option>
-                  <option value="Sim">Sim</option>
-                </select>
-              </Field>
-            </>
+            <Field label="Código de Postagem" labelClassName="whitespace-nowrap" className="w-full sm:w-auto flex-1 min-w-[155px] sm:max-w-[185px]">
+              <input type="text" value={form.codigo_postagem || ""} onChange={(e) => setField("codigo_postagem", e.target.value)} placeholder="Ex: fo2067747" className={inputCls} />
+            </Field>
           )}
           <Field label="Situação (tarefa atual) *" labelClassName="whitespace-nowrap" className="w-full sm:w-auto flex-1 min-w-[200px] sm:max-w-[280px]">
             <select value={form["Situação "]} onChange={(e) => setField("Situação ", e.target.value)} className={inputCls} required><option value="">— Selecionar —</option>{situacaoOpcoes.map((o: string) => <option key={o}>{o}</option>)}</select>

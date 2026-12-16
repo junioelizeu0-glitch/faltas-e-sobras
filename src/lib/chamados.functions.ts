@@ -515,13 +515,12 @@ function buildChamadoDbRow(tabela: "faltas" | "recall" | "gato" | undefined, c: 
   const parceiro = nullIfEmpty(c.Parceiro || c.parceiro) || (c.Loja ? getParceiroByLoja(c.Loja) : null);
 
   if (tabela === "gato") {
-    return {
+    const gatoRow: Record<string, any> = {
       chamado: nullIfEmpty(c.Chamado),
       loja: nullIfEmpty(c.Loja),
       parceiro,
       tipo: nullIfEmpty(c.Tipo),
       nf: nullIfEmpty(c.NF),
-      nf_venda: nullIfEmpty(c.NFVenda || c.nf_venda || c["NF Venda"]),
       valor: numOrNull(c[" Valor "] ?? c.valor),
       dt_fat: dateOrNull(c["Dt Emissão"] || c["Dt Fat"] || c.dt_fat || c.dt_emissao),
       cd: nullIfEmpty(c.CD),
@@ -535,9 +534,15 @@ function buildChamadoDbRow(tabela: "faltas" | "recall" | "gato" | undefined, c: 
       status_chamado: nullIfEmpty(c["Status Chamado"] ?? c.status_chamado),
       codigo_postagem: nullIfEmpty(c.codigo_postagem ?? c["Código"]),
       codigo_separador: nullIfEmpty(c.codigo_separador ?? c["Código Separador"]),
-      etiqueta_original: nullIfEmpty(c.etiqueta_original ?? c["Etiqueta original"]),
       periodo: dateOrNull(c.Periodo ?? c.periodo),
     };
+    if (c.NFVenda !== undefined || c.nf_venda !== undefined || c["NF Venda"] !== undefined) {
+      gatoRow.nf_venda = nullIfEmpty(c.NFVenda || c.nf_venda || c["NF Venda"]);
+    }
+    if (c.etiqueta_original !== undefined || c["Etiqueta original"] !== undefined) {
+      gatoRow.etiqueta_original = nullIfEmpty(c.etiqueta_original ?? c["Etiqueta original"]);
+    }
+    return gatoRow;
   }
 
   const row: Record<string, any> = {
