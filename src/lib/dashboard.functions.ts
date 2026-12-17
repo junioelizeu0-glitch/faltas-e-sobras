@@ -22,7 +22,7 @@ function isValidRef(ref: any): boolean {
   return true;
 }
 
-function toApiShape(row: any, prodFornecedorMap?: Map<string, string>) {
+function toApiShape(row: any, prodFornecedorMap?: Map<string, string>, isGato = false) {
   const refsList = row.chamados_gato_referencias || row.chamados_recall_referencias || row.chamados_referencias || row.referencias || [];
   let validRefs: string[] = [];
   let validFornecedores: string[] = [];
@@ -81,7 +81,7 @@ function toApiShape(row: any, prodFornecedorMap?: Map<string, string>) {
     "Dt Pagamento": row.dt_pagamento ?? "",
     "SLA por chamado (60dias)": row.sla_status ?? "",
     "Status Pagamento": row.dt_pagamento ? "Pago" : (row.status_pagamento ?? ""),
-    "Status Chamado": row.status_chamado ?? "",
+    "Status Chamado": isGato && row.dt_finalizacao ? "Finalizado" : (row.status_chamado ?? ""),
     Motivo: row.motivo ?? "",
     Transportadora: row.transportadora ?? "",
     Conferente: row.conferente ?? "",
@@ -180,14 +180,14 @@ export const fetchDashboardData = createServerFn({ method: "GET" })
             }
           }
         }
-        return all.map((row) => toApiShape(row, prodFornecedorMap));
+        return all.map((row) => toApiShape(row, prodFornecedorMap, rawTabela === "gato"));
       } catch (err: any) {
         console.warn("[fetchDashboardData] Standard query error, attempting SQL fallback:", err?.message);
         const { data: rpcData, error: rpcError } = await supabase.rpc("aiiliana_run_sql", {
           sql: `SELECT * FROM ${targetTable} ORDER BY dt_abertura DESC NULLS LAST`
         });
         if (!rpcError && Array.isArray(rpcData)) {
-          return rpcData.map((row) => toApiShape(row));
+          return rpcData.map((row) => toApiShape(row, undefined, rawTabela === "gato"));
         }
         return [];
       }

@@ -516,6 +516,7 @@ function buildChamadoDbRow(tabela: "faltas" | "recall" | "gato" | undefined, c: 
 
   if (tabela === "gato") {
     const dtPagGato = dateOrNull(c["Dt Pagamento"] ?? c.dt_pagamento);
+    const dtFinGato = dateOrNull(c["Dt Finalização"] ?? c.dt_finalizacao);
     const gatoRow: Record<string, any> = {
       chamado: nullIfEmpty(c.Chamado),
       loja: nullIfEmpty(c.Loja),
@@ -527,12 +528,12 @@ function buildChamadoDbRow(tabela: "faltas" | "recall" | "gato" | undefined, c: 
       cd: nullIfEmpty(c.CD),
       situacao: nullIfEmpty(c["Situação "] ?? c.situacao),
       dt_abertura: dateOrNull(c["Dt Abertura"] ?? c.dt_abertura),
-      dt_finalizacao: dateOrNull(c["Dt Finalização"] ?? c.dt_finalizacao),
+      dt_finalizacao: dtFinGato,
       dt_programacao_pagamento: dateOrNull(c["Dt Programação Pagamento"] ?? c.dt_programacao_pagamento),
       dt_pagamento: dtPagGato,
       sla_status: nullIfEmpty(c["SLA por chamado (60dias)"] ?? c.sla_status),
       status_pagamento: dtPagGato ? "Pago" : (nullIfEmpty(c["Status Pagamento"] ?? c.status_pagamento) || "Não Pago"),
-      status_chamado: nullIfEmpty(c["Status Chamado"] ?? c.status_chamado),
+      status_chamado: dtFinGato ? "Finalizado" : (nullIfEmpty(c["Status Chamado"] ?? c.status_chamado) || "Em Aberto"),
       codigo_postagem: nullIfEmpty(c.codigo_postagem ?? c["Código"]),
       codigo_separador: nullIfEmpty(c.codigo_separador ?? c["Código Separador"]),
       periodo: dateOrNull(c.Periodo ?? c.periodo),

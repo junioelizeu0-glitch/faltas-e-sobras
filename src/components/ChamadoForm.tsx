@@ -192,7 +192,7 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
           "Dt Finalização": c.dt_finalizacao || "",
           "Dt Pagamento": c.dt_pagamento || "",
           "Status Pagamento": c.dt_pagamento ? "Pago" : (c.status_pagamento || (c.dt_pagamento ? "Pago" : "Não Pago")),
-          "Status Chamado": c.status_chamado || (tabela === "recall" ? "Aprovado" : (tabela === "gato" ? "Em Aberto" : "Pendente Monitoramento")),
+          "Status Chamado": tabela === "gato" && c.dt_finalizacao ? "Finalizado" : (c.status_chamado || (tabela === "recall" ? "Aprovado" : (tabela === "gato" ? "Em Aberto" : "Pendente Monitoramento"))),
           Motivo: c.motivo || "",
           Transportadora: c.transportadora || "",
           Conferente: c.conferente || "",
@@ -351,6 +351,9 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
       if (k === "Dt Pagamento") {
         next["Status Pagamento"] = v && v.trim() ? "Pago" : "Não Pago";
       }
+      if (k === "Dt Finalização" && tabela === "gato") {
+        next["Status Chamado"] = v && v.trim() ? "Finalizado" : "Em Aberto";
+      }
       return next;
     });
   };
@@ -494,7 +497,7 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
         "Dt Finalização": form["Dt Finalização"], "Dt Pagamento": form["Dt Pagamento"],
         "SLA por chamado (60dias)": slaCalc,
         "Status Pagamento": form["Dt Pagamento"] ? "Pago" : (tabela === "gato" ? (form["Status Pagamento"] || statusPagamento) : statusPagamento),
-        "Status Chamado": form["Status Chamado"], Motivo: form.Motivo,
+        "Status Chamado": tabela === "gato" && form["Dt Finalização"] ? "Finalizado" : form["Status Chamado"], Motivo: form.Motivo,
         Transportadora: form.Transportadora, Conferente: form.Conferente,
         Periodo: primeiroDiaMesISO(form["Dt Abertura"]),
         GLPI: form.GLPI,
