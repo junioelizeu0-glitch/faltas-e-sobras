@@ -22,23 +22,44 @@ function isValidRef(ref: any): boolean {
   return true;
 }
 
-function toApiShape(row: any) {
+function toApiShape(row: any, prodFornecedorMap?: Map<string, string>) {
   const refsList = row.chamados_gato_referencias || row.chamados_recall_referencias || row.chamados_referencias || row.referencias || [];
   let validRefs: string[] = [];
+  let validFornecedores: string[] = [];
 
   if (Array.isArray(refsList)) {
     refsList.forEach((r: any) => {
       const v = typeof r === "object" && r !== null ? r.referencia : r;
+      const fornRaw = typeof r === "object" && r !== null ? r.fornecedor : "";
       if (isValidRef(v)) {
         const clean = String(v).trim();
         if (!validRefs.includes(clean)) validRefs.push(clean);
+        const fornResolved =
+          String(fornRaw || "").trim() ||
+          prodFornecedorMap?.get(clean.toUpperCase()) ||
+          "";
+        if (fornResolved && !validFornecedores.includes(fornResolved)) {
+          validFornecedores.push(fornResolved);
+        }
+      } else {
+        const fornClean = String(fornRaw || "").trim();
+        if (fornClean && !validFornecedores.includes(fornClean)) {
+          validFornecedores.push(fornClean);
+        }
       }
     });
   } else if (isValidRef(row.referencia || row.Referencia)) {
-    validRefs.push(String(row.referencia || row.Referencia).trim());
+    const clean = String(row.referencia || row.Referencia).trim();
+    validRefs.push(clean);
+    const fornResolved =
+      String(row.fornecedor || row.Fornecedor || "").trim() ||
+      prodFornecedorMap?.get(clean.toUpperCase()) ||
+      "";
+    if (fornResolved) validFornecedores.push(fornResolved);
   }
 
   const refText = validRefs.join(", ");
+  const fornecedorText = validFornecedores.join(", ");
 
   return {
     id: row.id ?? "",
@@ -59,7 +80,7 @@ function toApiShape(row: any) {
     "Dt Finalização": row.dt_finalizacao ?? "",
     "Dt Pagamento": row.dt_pagamento ?? "",
     "SLA por chamado (60dias)": row.sla_status ?? "",
-    "Status Pagamento": row.status_pagamento ?? "",
+    "Status Pagamento": row.dt_pagamento ? "Pago" : (row.status_pagamento ?? ""),
     "Status Chamado": row.status_chamado ?? "",
     Motivo: row.motivo ?? "",
     Transportadora: row.transportadora ?? "",
@@ -67,6 +88,12 @@ function toApiShape(row: any) {
     Periodo: row.periodo ?? "",
     referencia: refText,
     Referencia: refText,
+    fornecedor: fornecedorText,
+    Fornecedor: fornecedorText,
+    fornecedores: validFornecedores,
+    ...(Array.isArray(row.chamados_gato_referencias) ? { chamados_gato_referencias: row.chamados_gato_referencias } : {}),
+    ...(Array.isArray(row.chamados_recall_referencias) ? { chamados_recall_referencias: row.chamados_recall_referencias } : {}),
+    ...(Array.isArray(row.chamados_referencias) ? { chamados_referencias: row.chamados_referencias } : {}),
     glpi: row.glpi ?? row.GLPI ?? "",
     GLPI: row.glpi ?? row.GLPI ?? "",
     codigo_postagem: row.codigo_postagem ?? "",
@@ -91,7 +118,7 @@ export const fetchDashboardData = createServerFn({ method: "GET" })
       const rawTabela = inputData?.tabela || "faltas";
       const targetTable = rawTabela === "recall" ? "chamados_recall" : (rawTabela === "gato" ? "chamados_gato" : (rawTabela.startsWith("chamados_") ? rawTabela : `chamados_${rawTabela}`));
       const refsTable = inputData?.tabela === "recall" ? "chamados_recall_referencias" : (inputData?.tabela === "gato" ? "chamados_gato_referencias" : "chamados_referencias");
-      const selectQuery = `*, ${refsTable}(referencia)`;
+      const selectQuery = rawTabela === "gato" ? `*, ${refsTable}(referencia, fornecedor)` : `*, ${refsTable}(referencia)`;
       const all: any[] = [];
       let from = 0;
       const pageSize = 1000;
@@ -117,14 +144,50 @@ export const fetchDashboardData = createServerFn({ method: "GET" })
           if (data.length < pageSize) break;
           from += pageSize;
         }
-        return all.map(toApiShape);
+        let prodFornecedorMap: Map<string, string> | undefined;
+        if (rawTabela === "gato" && all.length > 0) {
+          const refsSemFornecedor = new Set<string>();
+          all.forEach((row: any) => {
+            const list = row.chamados_gato_referencias;
+            if (Array.isArray(list)) {
+              list.forEach((r: any) => {
+                if (r?.referencia && !String(r.fornecedor || "").trim()) {
+                  const clean = String(r.referencia).trim();
+                  refsSemFornecedor.add(clean);
+                  refsSemFornecedor.add(clean.toUpperCase());
+                }
+              });
+            }
+          });
+          if (refsSemFornecedor.size > 0) {
+            prodFornecedorMap = new Map<string, string>();
+            const refArr = Array.from(refsSemFornecedor);
+            for (let i = 0; i < refArr.length; i += 200) {
+              const chunk = refArr.slice(i, i + 200);
+              const { data: prodData } = await supabase
+                .from("produtos")
+                .select("referencia, nome_parceiro")
+                .in("referencia", chunk);
+              if (Array.isArray(prodData)) {
+                prodData.forEach((p: any) => {
+                  const refKey = String(p?.referencia || "").trim().toUpperCase();
+                  const fornVal = String(p?.nome_parceiro || "").trim();
+                  if (refKey && fornVal && !prodFornecedorMap!.has(refKey)) {
+                    prodFornecedorMap!.set(refKey, fornVal);
+                  }
+                });
+              }
+            }
+          }
+        }
+        return all.map((row) => toApiShape(row, prodFornecedorMap));
       } catch (err: any) {
         console.warn("[fetchDashboardData] Standard query error, attempting SQL fallback:", err?.message);
         const { data: rpcData, error: rpcError } = await supabase.rpc("aiiliana_run_sql", {
           sql: `SELECT * FROM ${targetTable} ORDER BY dt_abertura DESC NULLS LAST`
         });
         if (!rpcError && Array.isArray(rpcData)) {
-          return rpcData.map(toApiShape);
+          return rpcData.map((row) => toApiShape(row));
         }
         return [];
       }
@@ -283,7 +346,7 @@ async function mirrorToAppsScript(
     });
     const text = await res.text();
     let json: any = null;
-    try { json = JSON.parse(text); } catch {}
+    try { json = JSON.parse(text); } catch { }
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}: ${text.slice(0, 200)}` };
     if (json && json.success === false) return { ok: false, error: json.error || "Resposta success=false" };
     if (!json) return { ok: false, error: "Resposta não-JSON do Apps Script (verifique deploy)" };

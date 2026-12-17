@@ -36,6 +36,43 @@ export function normalizeMotivoText(motivoRaw: any): string {
   return String(motivoRaw).replace(/\s+/g, " ").trim();
 }
 
+/** Normaliza o código do separador e ignora valores vazios ou marcadores. */
+export function normalizeCodigoSeparador(val: any): string {
+  if (val === null || val === undefined) return "";
+  const s = String(val).replace(/\s+/g, " ").trim();
+  if (!s || ["-", "—", "–", "n/a", "na", "null", "undefined"].includes(s.toLowerCase())) {
+    return "";
+  }
+  return s;
+}
+
+/** Extrai a lista única de fornecedores vinculados a um chamado. */
+export function extractFornecedoresFromItem(item: any): string[] {
+  if (!item) return [];
+  const out: string[] = [];
+  const pushClean = (raw: any) => {
+    const s = String(raw ?? "").replace(/\s+/g, " ").trim();
+    if (!s || ["-", "—", "–", "n/a", "na", "null", "undefined"].includes(s.toLowerCase())) return;
+    if (!out.some((x) => x.toLowerCase() === s.toLowerCase())) {
+      out.push(s);
+    }
+  };
+
+  if (Array.isArray(item.fornecedores)) {
+    item.fornecedores.forEach(pushClean);
+  }
+  if (out.length === 0) {
+    const rawStr = String(item.fornecedor || item.Fornecedor || "").trim();
+    if (rawStr) {
+      rawStr.split(",").forEach(pushClean);
+    }
+  }
+  if (out.length === 0 && Array.isArray(item.chamados_gato_referencias)) {
+    item.chamados_gato_referencias.forEach((r: any) => pushClean(r?.fornecedor));
+  }
+  return out;
+}
+
 /** Identifica tarefas ligadas a solicitação/provisionamento/ressarcimento financeiro. */
 export function isSolicitacaoFinanceiroTarefa(tarefa: any): boolean {
   const norm = String(tarefa ?? "")
@@ -266,14 +303,15 @@ export function resolveChamadoMetricsFlags(item: any, isGato: boolean) {
   const hasDtFin = Boolean(dtFin && !isNaN(dtFin.getTime()));
   const hasDtPag = Boolean(dtPag && !isNaN(dtPag.getTime()));
   const statusPagamentoNorm = String(item?.["Status Pagamento"] || "").toLowerCase().trim();
-  const semRetorno = isSemRetorno(item, isGato);
+  const isPagoRaw = statusPagamentoNorm === "pago" || hasDtPag;
+  const semRetorno = isSemRetorno(item, isGato) && !(isGato && isPagoRaw);
 
   const isValorEligible = isGato
     ? !semRetorno && statusChamadoRaw !== "recusado" && statusChamadoRaw !== "cancelado"
     : statusChamado === "Aprovado" && !semRetorno;
 
   const isPago = isGato
-    ? isValorEligible && (statusPagamentoNorm === "pago" || hasDtPag)
+    ? isValorEligible && isPagoRaw
     : isValorEligible && statusPagamentoNorm === "pago" && hasDtPag;
 
   const isFinalizado = isGato
@@ -376,6 +414,10 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
     let totalPendentesQtd = 0;
     let foraSlaQtd = 0;
     let semMotivoQtd = 0;
+    let semFornecedorQtd = 0;
+    let semFornecedorValor = 0;
+    let semSeparadorQtd = 0;
+    let semSeparadorValor = 0;
 
     let minTempo: number | null = null;
     let maxTempo: number | null = null;
@@ -554,6 +596,8 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
     const slaStatusMap: Record<string, number> = {};
     const mensalValoresMap: Record<string, any> = {};
     const motivoMap: Record<string, any> = {};
+    const gatoFornecedorMap: Record<string, { name: string; qtd: number; valorTotal: number }> = {};
+    const gatoSeparadorMap: Record<string, { name: string; qtd: number; valorTotal: number }> = {};
 
     filteredData.forEach((item) => {
       const isValValid = isValidValue(item[" Valor "]);
@@ -902,6 +946,38 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
         }
       }
 
+      // Indicadores exclusivos Gato: Fornecedor e Código do Separador
+      if (isGato) {
+        const fornecedoresItem = extractFornecedoresFromItem(item);
+        if (fornecedoresItem.length === 0) {
+          semFornecedorQtd++;
+          semFornecedorValor += val || 0;
+        } else {
+          const splitValForn = fornecedoresItem.length > 1 ? (val || 0) / fornecedoresItem.length : (val || 0);
+          fornecedoresItem.forEach((fornName) => {
+            const fKey = fornName.toLowerCase();
+            if (!gatoFornecedorMap[fKey]) {
+              gatoFornecedorMap[fKey] = { name: fornName, qtd: 0, valorTotal: 0 };
+            }
+            gatoFornecedorMap[fKey].qtd += 1;
+            gatoFornecedorMap[fKey].valorTotal += splitValForn;
+          });
+        }
+
+        const sepCode = normalizeCodigoSeparador(item.codigo_separador ?? item["Código Separador"]);
+        if (!sepCode) {
+          semSeparadorQtd++;
+          semSeparadorValor += val || 0;
+        } else {
+          const sKey = sepCode.toLowerCase();
+          if (!gatoSeparadorMap[sKey]) {
+            gatoSeparadorMap[sKey] = { name: sepCode, qtd: 0, valorTotal: 0 };
+          }
+          gatoSeparadorMap[sKey].qtd += 1;
+          gatoSeparadorMap[sKey].valorTotal += val || 0;
+        }
+      }
+
       // Global KPIs
       if (isGato) {
         if (flags.semRetorno) {
@@ -1100,6 +1176,12 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
         color: k === "Dentro da SLA" ? "#10b981" : "#f43f5e",
       })).filter((d) => d.value > 0),
       motivosData: Object.values(motivoMap).sort((a: any, b: any) => b.qtd - a.qtd),
+      gatoFornecedoresData: Object.values(gatoFornecedorMap).sort(
+        (a, b) => b.qtd - a.qtd || b.valorTotal - a.valorTotal,
+      ),
+      gatoSeparadoresData: Object.values(gatoSeparadorMap).sort(
+        (a, b) => b.qtd - a.qtd || b.valorTotal - a.valorTotal,
+      ),
       slaComparativoData: [
         {
           name: "SLA do Chamado",
@@ -1132,6 +1214,12 @@ export function useDashboardData(filters?: FilterState, tabela: "faltas" | "reca
       foraSla: foraSlaQtd,
       semMotivoQtd,
       totalComMotivoQtd: Math.max(0, filteredData.length - semMotivoQtd),
+      semFornecedorQtd,
+      semFornecedorValor,
+      totalComFornecedorQtd: Math.max(0, filteredData.length - semFornecedorQtd),
+      semSeparadorQtd,
+      semSeparadorValor,
+      totalComSeparadorQtd: Math.max(0, filteredData.length - semSeparadorQtd),
       slaCumprido: (slaChamadoDentro + slaChamadoFora) > 0
         ? Math.round((slaChamadoDentro / (slaChamadoDentro + slaChamadoFora)) * 100)
         : 0,

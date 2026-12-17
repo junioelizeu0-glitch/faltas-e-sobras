@@ -13,7 +13,7 @@ import {
   ChevronDown, LayoutDashboard, Settings, History, Store, UserCheck, UserX, Target, AlertCircle, Banknote, ListTodo, PackageX, Search, Loader2, RefreshCcw, MoreVertical, Download, FileSpreadsheet,
   Plus, BarChart2, LayoutGrid, Menu, ChevronLeft, ChevronRight, Package, Tag
 } from 'lucide-react';
-import { useDashboardData, isValidField, getTarefaAtual, isSemRetorno, resolveChamadoMetricsFlags, parseDataBR, getBusinessDays, isMotivoErroConferente, parseValorNumeric, isValidRef, normalizeMotivoText, isSolicitacaoFinanceiroTarefa } from '@/lib/data-processing';
+import { useDashboardData, isValidField, getTarefaAtual, isSemRetorno, resolveChamadoMetricsFlags, extractFornecedoresFromItem, normalizeCodigoSeparador, parseDataBR, getBusinessDays, isMotivoErroConferente, parseValorNumeric, isValidRef, normalizeMotivoText, isSolicitacaoFinanceiroTarefa } from '@/lib/data-processing';
 import NovoChamadoForm from '@/components/NovoChamadoForm';
 import ChamadoForm from '@/components/ChamadoForm';
 import PainelAbertos from '@/components/PainelAbertos';
@@ -872,6 +872,12 @@ const AbaVisaoExecutiva = ({ data, onOpenModal, onEditChamado, tabela = 'faltas'
       {tabela !== 'recall' && tabela !== 'gato' && (
         <div className="mt-6">
           <AbaMotivos data={data} onOpenModal={onOpenModal} />
+        </div>
+      )}
+
+      {tabela === 'gato' && (
+        <div className="mt-6">
+          <AbaGatoIndicadores data={data} onOpenModal={onOpenModal} />
         </div>
       )}
 
@@ -2106,6 +2112,340 @@ const AbaMotivos = ({ data, onOpenModal }: { data: any; onOpenModal: (type: stri
   );
 };
 
+const CustomTooltipGatoContagem = ({ active, payload, totalChamados, itemLabel }: any) => {
+  if (!active || !payload || !payload.length) return null;
+  const item = payload[0]?.payload;
+  if (!item) return null;
+  const pct = totalChamados > 0 ? ((item.qtd / totalChamados) * 100).toFixed(1).replace('.', ',') : '0,0';
+
+  return (
+    <div className="bg-slate-900/95 text-white p-3 rounded-xl shadow-xl text-xs border border-slate-700/60 max-w-xs">
+      <p className="font-bold text-emerald-300 border-b border-slate-700/80 pb-1.5 mb-2 break-words">
+        {item.name}
+      </p>
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-slate-300">Qtd. de gatos:</span>
+          <span className="font-bold text-white">{formatNum(item.qtd)} ({pct}%)</span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-slate-300">Valor acumulado:</span>
+          <span className="font-semibold text-emerald-300">{formatCurrency(item.valorTotal || 0)}</span>
+        </div>
+      </div>
+      <p className="text-[10px] text-slate-400 mt-2 italic">Clique para abrir os chamados deste {itemLabel}.</p>
+    </div>
+  );
+};
+
+const GatoRankingSection = ({
+  tituloChart,
+  descChart,
+  tituloTabela,
+  colHeader,
+  placeholderBusca,
+  emptyLabel,
+  itemLabel,
+  barColor,
+  items,
+  semQtd,
+  semValor,
+  semLabel,
+  totalChamados,
+  onSelectItem,
+  excelFilename,
+}: {
+  tituloChart: string;
+  descChart: string;
+  tituloTabela: string;
+  colHeader: string;
+  placeholderBusca: string;
+  emptyLabel: string;
+  itemLabel: string;
+  barColor: string;
+  items: Array<{ name: string; qtd: number; valorTotal: number }>;
+  semQtd: number;
+  semValor: number;
+  semLabel: string;
+  totalChamados: number;
+  onSelectItem: (name: string) => void;
+  excelFilename: string;
+}) => {
+  const [busca, setBusca] = useState('');
+  const top10 = items.slice(0, 10);
+
+  const filtrados = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((it) => it.name.toLowerCase().includes(q));
+  }, [items, busca]);
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <ChartCard
+        title={tituloChart}
+        desc={descChart}
+        span={1}
+      >
+        {top10.length === 0 ? (
+          <div className="h-72 flex items-center justify-center text-xs text-slate-400 font-medium">
+            {emptyLabel}
+          </div>
+        ) : (
+          <ResponsiveContainer width="100%" height={Math.max(300, top10.length * 36)}>
+            <BarChart
+              layout="vertical"
+              data={top10}
+              margin={{ top: 5, right: 65, left: 10, bottom: 5 }}
+              onClick={(state: any) => {
+                const nome = state?.activePayload?.[0]?.payload?.name;
+                if (nome) onSelectItem(nome);
+              }}
+            >
+              <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
+              <XAxis type="number" hide domain={[0, (dataMax: number) => Math.max(1, Math.ceil(dataMax * 1.18))]} />
+              <YAxis
+                dataKey="name"
+                type="category"
+                axisLine={false}
+                tickLine={false}
+                width={175}
+                tick={{ fontSize: 11, fill: '#334155', fontWeight: 500 }}
+                tickFormatter={(val: any) => {
+                  const s = String(val || '');
+                  return s.length > 26 ? `${s.slice(0, 26)}...` : s;
+                }}
+              />
+              <Tooltip
+                cursor={{ fill: '#f1f5f9' }}
+                content={<CustomTooltipGatoContagem totalChamados={totalChamados} itemLabel={itemLabel} />}
+              />
+              <Bar
+                dataKey="qtd"
+                name="Qtd. Gatos"
+                fill={barColor}
+                radius={[0, 6, 6, 0]}
+                barSize={22}
+                style={{ cursor: 'pointer' }}
+                onClick={(barData: any) => {
+                  const nome = barData?.name || barData?.payload?.name;
+                  if (nome) onSelectItem(nome);
+                }}
+              >
+                <LabelList
+                  dataKey="qtd"
+                  position="right"
+                  fill="#334155"
+                  fontSize={11}
+                  fontWeight="bold"
+                  formatter={(val: any) => {
+                    const n = Number(val || 0);
+                    const pct = totalChamados > 0 ? Math.round((n / totalChamados) * 100) : 0;
+                    return `${n} (${pct}%)`;
+                  }}
+                />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        )}
+      </ChartCard>
+
+      <ChartCard
+        title={tituloTabela}
+        desc={`Clique em qualquer linha para abrir os chamados por ${itemLabel}`}
+        onDownloadExcel={() => {
+          const rows = [
+            ...items.map((it) => ({
+              [colHeader]: it.name,
+              'Quantidade de Gatos': it.qtd,
+              '% do Total': totalChamados > 0 ? Number(((it.qtd / totalChamados) * 100).toFixed(1)) : 0,
+              'Valor Total': it.valorTotal || 0,
+            })),
+            ...(semQtd > 0
+              ? [{
+                  [colHeader]: semLabel,
+                  'Quantidade de Gatos': semQtd,
+                  '% do Total': totalChamados > 0 ? Number(((semQtd / totalChamados) * 100).toFixed(1)) : 0,
+                  'Valor Total': semValor || 0,
+                }]
+              : []),
+          ];
+          exportToExcel(rows, {
+            filename: `${excelFilename}_${new Date().toISOString().slice(0, 10)}.xlsx`,
+            sheetName: colHeader,
+          });
+        }}
+      >
+        <div className="space-y-3">
+          <div className="relative">
+            <input
+              type="text"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder={placeholderBusca}
+              className="w-full rounded-xl border border-slate-200 bg-white pl-3.5 pr-9 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+            />
+            <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
+
+          <div className="overflow-x-auto max-h-[360px] rounded-xl border border-slate-200/70">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50/90 text-slate-500 uppercase text-[10px] font-semibold tracking-wider sticky top-0 z-10 border-b border-slate-200">
+                <tr>
+                  <th className="px-4 py-3">{colHeader}</th>
+                  <th className="px-3 py-3 text-center whitespace-nowrap">Qtd. Gatos</th>
+                  <th className="px-3 py-3 text-center whitespace-nowrap">%</th>
+                  <th className="px-4 py-3 text-right whitespace-nowrap">Valor Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {filtrados.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-8 text-center text-slate-400">
+                      {emptyLabel}
+                    </td>
+                  </tr>
+                ) : (
+                  filtrados.map((it, idx) => {
+                    const pct = totalChamados > 0 ? ((it.qtd / totalChamados) * 100).toFixed(1).replace('.', ',') : '0,0';
+                    return (
+                      <tr
+                        key={`${it.name}-${idx}`}
+                        onClick={() => onSelectItem(it.name)}
+                        title={`Clique para ver os chamados de ${it.name}`}
+                        className="hover:bg-emerald-50/50 transition-colors cursor-pointer"
+                      >
+                        <td className="px-4 py-3 font-medium text-slate-800">
+                          <span className="line-clamp-2" title={it.name}>{it.name}</span>
+                        </td>
+                        <td className="px-3 py-3 text-center whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                            {formatNum(it.qtd)}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 text-center text-slate-600 font-semibold whitespace-nowrap">{pct}%</td>
+                        <td className="px-4 py-3 text-right font-semibold text-slate-700 whitespace-nowrap">{formatCurrency(it.valorTotal || 0)}</td>
+                      </tr>
+                    );
+                  })
+                )}
+                {semQtd > 0 && (!busca.trim() || semLabel.toLowerCase().includes(busca.trim().toLowerCase())) && (
+                  <tr
+                    onClick={() => onSelectItem(semLabel)}
+                    title={`Clique para ver chamados em "${semLabel}"`}
+                    className="hover:bg-slate-100/70 transition-colors cursor-pointer bg-slate-50/50"
+                  >
+                    <td className="px-4 py-3 font-medium text-slate-500 italic">{semLabel}</td>
+                    <td className="px-3 py-3 text-center whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                        {formatNum(semQtd)}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3 text-center text-slate-500 font-semibold whitespace-nowrap">
+                      {totalChamados > 0 ? `${((semQtd / totalChamados) * 100).toFixed(1).replace('.', ',')}%` : '0,0%'}
+                    </td>
+                    <td className="px-4 py-3 text-right font-semibold text-slate-500 whitespace-nowrap">{formatCurrency(semValor || 0)}</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </ChartCard>
+    </div>
+  );
+};
+
+const AbaGatoIndicadores = ({ data, onOpenModal }: { data: any; onOpenModal: (type: string, customData?: any[]) => void }) => {
+  const fornecedoresAll: any[] = data?.charts?.gatoFornecedoresData || [];
+  const separadoresAll: any[] = data?.charts?.gatoSeparadoresData || [];
+  const totalChamados = Number(data?.kpis?.totalChamados || 0);
+  const semFornecedorQtd = Number(data?.kpis?.semFornecedorQtd || 0);
+  const semFornecedorValor = Number(data?.kpis?.semFornecedorValor || 0);
+  const totalComFornecedorQtd = Number(data?.kpis?.totalComFornecedorQtd || 0);
+  const semSeparadorQtd = Number(data?.kpis?.semSeparadorQtd || 0);
+  const semSeparadorValor = Number(data?.kpis?.semSeparadorValor || 0);
+  const totalComSeparadorQtd = Number(data?.kpis?.totalComSeparadorQtd || 0);
+
+  const fornecedorLider = fornecedoresAll[0];
+  const separadorLider = separadoresAll[0];
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          title="Com Fornecedor"
+          value={formatNum(totalComFornecedorQtd)}
+          subtitle={`${fornecedoresAll.length} fornecedor(es) distinto(s)`}
+          icon={Package}
+          colorClass="emerald"
+        />
+        <KpiCard
+          title="Sem Fornecedor"
+          value={formatNum(semFornecedorQtd)}
+          subtitle="Clique para consultar chamados"
+          icon={AlertCircle}
+          colorClass="amber"
+          onClick={() => onOpenModal('GATO_FORNECEDOR - Sem fornecedor informado')}
+        />
+        <KpiCard
+          title="Com Cód. Separador"
+          value={formatNum(totalComSeparadorQtd)}
+          subtitle={`${separadoresAll.length} código(s) distinto(s)`}
+          icon={Tag}
+          colorClass="blue"
+        />
+        <KpiCard
+          title="Líder (Fornecedor / Separador)"
+          value={fornecedorLider ? `${fornecedorLider.qtd} gatos` : (separadorLider ? `${separadorLider.qtd} gatos` : '0 gatos')}
+          subtitle={fornecedorLider?.name || separadorLider?.name || 'Sem registros no período'}
+          icon={Target}
+          colorClass="indigo"
+          disableTruncate={false}
+          onClick={fornecedorLider ? () => onOpenModal(`GATO_FORNECEDOR - ${fornecedorLider.name}`) : undefined}
+        />
+      </div>
+
+      <GatoRankingSection
+        tituloChart="Quantidade de Gatos por Fornecedor (Top 10)"
+        descChart="Clique em uma barra para abrir os chamados daquele fornecedor"
+        tituloTabela="Gatos por Fornecedor (Detalhamento Completo)"
+        colHeader="Fornecedor"
+        placeholderBusca="Filtrar fornecedor..."
+        emptyLabel="Nenhum fornecedor localizado para os filtros aplicados."
+        itemLabel="fornecedor"
+        barColor="#059669"
+        items={fornecedoresAll}
+        semQtd={semFornecedorQtd}
+        semValor={semFornecedorValor}
+        semLabel="Sem fornecedor informado"
+        totalChamados={totalChamados}
+        onSelectItem={(nome) => onOpenModal(`GATO_FORNECEDOR - ${nome}`)}
+        excelFilename="Gatos_por_Fornecedor"
+      />
+
+      <GatoRankingSection
+        tituloChart="Quantidade de Gatos por Código do Separador (Top 10)"
+        descChart="Clique em uma barra para abrir os chamados daquele código separador"
+        tituloTabela="Gatos por Código do Separador (Detalhamento Completo)"
+        colHeader="Código do Separador"
+        placeholderBusca="Filtrar código separador..."
+        emptyLabel="Nenhum código do separador localizado para os filtros aplicados."
+        itemLabel="código separador"
+        barColor="#0284c7"
+        items={separadoresAll}
+        semQtd={semSeparadorQtd}
+        semValor={semSeparadorValor}
+        semLabel="Sem código separador"
+        totalChamados={totalChamados}
+        onSelectItem={(codigo) => onOpenModal(`GATO_SEPARADOR - ${codigo}`)}
+        excelFilename="Gatos_por_Codigo_Separador"
+      />
+    </div>
+  );
+};
+
 const AbaReferenciasFornecedores = ({
   rawData,
   onOpenModal,
@@ -2113,7 +2453,7 @@ const AbaReferenciasFornecedores = ({
 }: {
   rawData: any[];
   onOpenModal: (type: string, customData?: any[]) => void;
-  tabela?: 'faltas' | 'recall';
+  tabela?: 'faltas' | 'recall' | 'gato';
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -2186,7 +2526,7 @@ const AbaReferenciasFornecedores = ({
     const skus: string[] = [];
 
     // 1. Array de referências associadas
-    const subRefs = item.chamados_recall_referencias || item.chamados_referencias || item.referencias;
+    const subRefs = item.chamados_gato_referencias || item.chamados_recall_referencias || item.chamados_referencias || item.referencias;
     if (Array.isArray(subRefs) && subRefs.length > 0) {
       subRefs.forEach((r: any) => {
         const raw = typeof r === 'object' && r !== null ? (r.referencia || r.Referencia || r.sku || r.SKU) : r;
@@ -2681,6 +3021,9 @@ export default function Dashboard() {
     if ((tabelaAtual === 'recall' || tabelaAtual === 'gato') && (activeTab === 'transp_geral' || activeTab === 'conf_geral' || activeTab === 'motivos')) {
       setActiveTab('executivo');
     }
+    if (tabelaAtual !== 'gato' && activeTab === 'gato_fornecedores') {
+      setActiveTab('executivo');
+    }
   }, [tabelaAtual, activeTab]);
 
   useEffect(() => {
@@ -2870,6 +3213,26 @@ export default function Dashboard() {
       });
       cols = ['Chamado', 'Loja', 'CD', 'Motivo', 'Valor', 'Status Chamado', 'Tarefa Atual', 'Dt Abertura', 'Dt Finalização'];
       title = `Detalhamento - Motivo: ${motivoInfo}`;
+    } else if (type.startsWith('GATO_FORNECEDOR - ')) {
+      const fornInfo = type.replace('GATO_FORNECEDOR - ', '').trim();
+      const isSemFornecedor = fornInfo.toLowerCase() === 'sem fornecedor informado';
+      raw = raw.filter((d: any) => {
+        const list = extractFornecedoresFromItem(d);
+        if (isSemFornecedor) return list.length === 0;
+        return list.some((f) => f.toLowerCase() === fornInfo.toLowerCase());
+      });
+      cols = ['Chamado', 'Loja', 'CD', 'Referência', 'Fornecedor', 'Código Separador', 'NF', 'Valor', 'Tarefa Atual', 'Status', 'Dt Abertura', 'Dt Finalização'];
+      title = `Detalhamento Gato - Fornecedor: ${fornInfo}`;
+    } else if (type.startsWith('GATO_SEPARADOR - ')) {
+      const sepInfo = type.replace('GATO_SEPARADOR - ', '').trim();
+      const isSemSep = sepInfo.toLowerCase() === 'sem código separador';
+      raw = raw.filter((d: any) => {
+        const sep = normalizeCodigoSeparador(d.codigo_separador ?? d['Código Separador']);
+        if (isSemSep) return !sep;
+        return sep.toLowerCase() === sepInfo.toLowerCase();
+      });
+      cols = ['Chamado', 'Loja', 'CD', 'Código Separador', 'Referência', 'Fornecedor', 'NF', 'Valor', 'Tarefa Atual', 'Status', 'Dt Abertura', 'Dt Finalização'];
+      title = `Detalhamento Gato - Cód. Separador: ${sepInfo}`;
     } else if (type.startsWith('ETAPA - ')) {
       const etapaInfo = type.replace('ETAPA - ', '');
       raw = raw.filter((d:any) => {
@@ -3166,6 +3529,9 @@ export default function Dashboard() {
       { id: 'financeiro', label: 'Financeiro', icon: DollarSign },
       { id: 'referencias', label: 'Fornecedores / Refs', icon: Package },
     ];
+    if (tabelaAtual === 'gato') {
+      list.push({ id: 'gato_fornecedores', label: 'Fornecedor & Separador', icon: Tag });
+    }
     if (tabelaAtual !== 'recall' && tabelaAtual !== 'gato') {
       list.push(
         { id: 'transp_geral', label: 'Transportadoras', icon: Truck },
@@ -3203,6 +3569,7 @@ export default function Dashboard() {
       case 'operacao': return <AbaOperacao data={passData} onOpenModal={handleOpenModal} />;
       case 'financeiro': return <AbaFinanceiro data={passData} onOpenModal={handleOpenModal} filters={filterSelections} />;
       case 'referencias': return <AbaReferenciasFornecedores rawData={kpis?.filteredData || rawData} onOpenModal={handleOpenModal} tabela={tabelaAtual} />;
+      case 'gato_fornecedores': return <AbaGatoIndicadores data={passData} onOpenModal={handleOpenModal} />;
       case 'transp_geral': return <AbaTransportadoras mode="geral" data={passData} onOpenModal={handleOpenModal} />;
       case 'conf_geral': return <AbaConferentes mode="geral" data={passData} onOpenModal={handleOpenModal} />;
       case 'motivos': return <AbaMotivos data={passData} onOpenModal={handleOpenModal} />;

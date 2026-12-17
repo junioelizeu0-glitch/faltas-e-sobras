@@ -191,7 +191,7 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
           "Dt Abertura": c.dt_abertura || "",
           "Dt Finalização": c.dt_finalizacao || "",
           "Dt Pagamento": c.dt_pagamento || "",
-          "Status Pagamento": c.status_pagamento || (c.dt_pagamento ? "Pago" : "Não Pago"),
+          "Status Pagamento": c.dt_pagamento ? "Pago" : (c.status_pagamento || (c.dt_pagamento ? "Pago" : "Não Pago")),
           "Status Chamado": c.status_chamado || (tabela === "recall" ? "Aprovado" : (tabela === "gato" ? "Em Aberto" : "Pendente Monitoramento")),
           Motivo: c.motivo || "",
           Transportadora: c.transportadora || "",
@@ -345,7 +345,15 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
   const statusPagamento = form["Dt Pagamento"] ? "Pago" : "Não Pago";
   const slaCalc = calcularSLA(form["Dt Abertura"], form["Dt Finalização"]);
 
-  const setField = (k: string, v: string) => setForm((p) => ({ ...p, [k]: v }));
+  const setField = (k: string, v: string) => {
+    setForm((p) => {
+      const next = { ...p, [k]: v };
+      if (k === "Dt Pagamento") {
+        next["Status Pagamento"] = v && v.trim() ? "Pago" : "Não Pago";
+      }
+      return next;
+    });
+  };
 
   const addRef = () => setRefs((p) => [...p, { referencia: "", cor: "", descricao: "", fornecedor: "", tamanho: "", quantidade: "" }]);
   const rmRef = (idx: number) => setRefs((p) => p.filter((_, i) => i !== idx));
@@ -485,7 +493,7 @@ export default function ChamadoForm({ mode: modeProp, chamadoId: chamadoIdProp, 
         CD: form.CD, "Situação ": form["Situação "], "Dt Abertura": form["Dt Abertura"],
         "Dt Finalização": form["Dt Finalização"], "Dt Pagamento": form["Dt Pagamento"],
         "SLA por chamado (60dias)": slaCalc,
-        "Status Pagamento": tabela === "gato" ? (form["Status Pagamento"] || statusPagamento) : statusPagamento,
+        "Status Pagamento": form["Dt Pagamento"] ? "Pago" : (tabela === "gato" ? (form["Status Pagamento"] || statusPagamento) : statusPagamento),
         "Status Chamado": form["Status Chamado"], Motivo: form.Motivo,
         Transportadora: form.Transportadora, Conferente: form.Conferente,
         Periodo: primeiroDiaMesISO(form["Dt Abertura"]),
